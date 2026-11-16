@@ -295,3 +295,43 @@ def test_overlong_minutes_citations_are_capped_without_losing_validation(tmp_pat
 
     with pytest.raises(ValueError,match='基本信息包含不存在的原文引用'):
         provider.generate_ai_minutes('synthetic',segments,{'composition':{'detail_level':'standard'},'minutes_template':{}},tmp_path/'invalid',run_invalid)
+
+
+@pytest.mark.parametrize('duplicate', [False, True])
+def test_overlong_generated_minutes_can_be_saved_as_a_document(tmp_path, duplicate):
+    provider = LMStudioProvider()
+    segments = [{'id': SID, 'start': 0, 'end': 5, 'speaker': '甲', 'text': '合成'}]
+    points = [{'content': f'讨论要点 {i}', 'source_segment_ids': ['s1']} for i in range(51)]
+    if duplicate:
+        points[1] = points[0].copy()
+
+    def run(args, extra):
+        output = {
+            'basic_info': {'topic': '合成会议'},
+            'core_content': points,
+            'decisions': [{'content': f'决定 {i}', 'source_segment_ids': ['s1']} for i in range(51)],
+            'action_items': [{'content': '交付材料', 'source_segment_ids': ['s1']}],
+        }
+        Path(args[args.index('--output') + 1]).write_text(encode(output))
+
+    output = provider.generate_ai_minutes('synthetic', segments, {'composition': {'detail_level': 'standard'}}, tmp_path/'result', run)
+    document = build_from_ai('2026-11-16', output, CompositionSettings())
+    expected = [f'讨论要点 {i}' for i in range(51) if i != 1 or not duplicate][:50]
+    assert [point.content for point in document.conclusions] == expected
+    assert all(point.source_segment_ids == [SID] for point in document.conclusions)
+    assert len(document.decisions) == 50
+    assert [point.content for point in document.action_items] == ['交付材料']
+
+
+def test_invalid_reference_after_generated_minutes_limit_is_rejected(tmp_path):
+    provider = LMStudioProvider()
+    segments = [{'id': SID, 'start': 0, 'end': 5, 'speaker': '甲', 'text': '合成'}]
+
+    def run(args, extra):
+        points = [{'content': f'讨论要点 {i}', 'source_segment_ids': ['s1']} for i in range(50)]
+        points.append({'content': '没有依据', 'source_segment_ids': ['unknown']})
+        output = {'basic_info': {'topic': '合成会议'}, 'core_content': points}
+        Path(args[args.index('--output') + 1]).write_text(encode(output))
+
+    with pytest.raises(ValueError, match='包含不存在的原文引用'):
+        provider.generate_ai_minutes('synthetic', segments, {}, tmp_path/'result', run)
