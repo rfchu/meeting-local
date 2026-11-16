@@ -111,6 +111,7 @@ class MinutesJobs:
         from .minutes_templates import MinutesTemplate
         template=MinutesTemplate.model_validate(config['template'])
         segments=json.loads(row['segments']);source=None;source_document=None
+        transcript_ids={item['id'] for item in segments}
         if config['source_minutes_id'] and (settings.method=='current' or config['operation']=='polish'):
             source=store.one("SELECT * FROM artifacts WHERE id=? AND meeting_id=? AND kind='meeting_minutes'",(config['source_minutes_id'],mid))
             with store.connect() as db:
@@ -126,7 +127,7 @@ class MinutesJobs:
             context['chinese_record_coverage']=identity['counts']
         context['composition']=settings.model_dump()
         if settings.method=='current' and config['operation']=='compose':
-            canonical=canonical_source(source_document);payload=canonical.model_dump()
+            canonical=canonical_source(source_document);payload=canonical.model_dump(exclude={'overflow'})
             for field in ('overview','conclusions','decisions','action_items','open_questions','summary'):payload[field]=[item for item in payload[field] if item['source_segment_ids']]
             context['source_minutes']=payload
             ids={sid for item in canonical.all_items() for sid in item.source_segment_ids}|set(canonical.basic_info_source_segment_ids)
@@ -153,7 +154,7 @@ class MinutesJobs:
                     document.interview_context=InterviewPreparation.model_validate(context['preparation']['interview']) if context['preparation'].get('interview') else None
                     from .minutes import set_output_language
                     document=set_output_language(project(document),settings.output_language or 'zh')
-            validate_minutes_citations(document,{item['id'] for item in segments})
+            validate_minutes_citations(document,{item['id'] for item in segments},overflow_ids=transcript_ids)
             return document
         worker.update(jid,'后台整理纪要，完成后自动保存草稿',.1)
         document=checkpoints.load('editorial-result',inputs,validate)

@@ -59,6 +59,59 @@ def test_submission_is_model_free_durable_and_duplicate_safe(setup):
     c.app.state.worker.process(s.one('SELECT * FROM jobs WHERE id=?',(jid,)))
     assert len(calls)==1 and s.one('SELECT count(*) AS n FROM artifacts')['n']==1
 
+
+def test_minutes_job_persists_overflow_with_original_transcript_locations(setup, monkeypatch):
+    from pathlib import Path
+    from app.analysis import LMStudioProvider
+    from app.minutes_delivery import prepare
+
+    client, store, mid, _, _ = setup
+    segments = [
+        {'id': sid, 'start': index, 'end': index + 1, 'speaker': '甲', 'text': sid}
+        for index, sid in enumerate(('regular-source', 'decision-source', 'action-source'))
+    ]
+    store.save_revision(mid, segments, 'manual')
+    decisions = [{'content': f'决定 {i}', 'source_segment_ids': ['s1']} for i in range(1, 51)]
+    actions = [{'content': f'待办 {i}', 'source_segment_ids': ['s1']} for i in range(1, 101)]
+    decisions.append({'content': '决定 51', 'source_segment_ids': ['s2']})
+    actions.append({'content': '待办 101', 'source_segment_ids': ['s3'], 'owner': '甲'})
+
+    def model_response(args, extra=None):
+        output = {'basic_info': {'topic': '合成会'}, 'decisions': decisions, 'action_items': actions}
+        Path(args[args.index('--output') + 1]).write_text(encode(output))
+
+    provider = LMStudioProvider()
+    first = True
+
+    def generate(model, segments, context, work, _run):
+        nonlocal first
+        if not first:
+            assert 'overflow' not in context['source_minutes']
+            assert [segment['id'] for segment in segments] == ['regular-source']
+            return AIMinutesResult(basic_info=AIMinutesBasicInfo(topic='派生'), summary=[
+                AnalysisItem(content='已整理', source_segment_ids=['regular-source']),
+            ])
+        first = False
+        return provider.generate_ai_minutes(model, segments, context, work, model_response)
+
+    monkeypatch.setattr('app.main.LMStudioProvider.generate_ai_minutes', lambda self, *args: generate(*args))
+    job_id = enqueue(setup)
+    artifact = execute(setup, job_id)
+    document = json.loads(artifact['payload'])
+    assert store.one('SELECT state FROM jobs WHERE id=?', (job_id,))['state'] == 'completed'
+    assert len(document['decisions']) == 50 and len(document['action_items']) == 100
+    overflow = document['overflow']
+    assert [(item['content'], item['source_segment_ids']) for item in overflow['decisions']] == [('决定 51', ['decision-source'])]
+    assert [(item['content'], item['source_segment_ids']) for item in overflow['action_items']] == [('待办 101', ['action-source'])]
+    detail = client.get(f'/api/meetings/{mid}').json()
+    assert next(row for row in detail['artifacts'] if row['id'] == artifact['id'])['payload']['overflow'] == overflow
+    with store.connect() as db:
+        delivery = prepare(db, mid, artifact['id'], include_citations=True)
+    assert 'overflow' not in delivery['document']
+
+    derived = execute(setup, enqueue(setup, method='current', source_minutes_id=artifact['id']))
+    assert json.loads(derived['payload'])['overflow'] == overflow
+
 @pytest.mark.parametrize('suffix',['ai','compose'])
 def test_explicit_legacy_async_handoff_returns_202_without_inference(setup,suffix):
     c,s,m,calls,_=setup

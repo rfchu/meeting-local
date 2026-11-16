@@ -54,7 +54,8 @@ def build_from_ai(created,result,settings,source=None,template=None):
         meeting_form=result.basic_info.meeting_form,attendees='、'.join(result.basic_info.attendees),purpose=result.basic_info.purpose,
         style='ai',template_id=template.id,template_version=template.version,template_snapshot=template.model_dump(),
         basic_info_source_segment_ids=result.basic_info.source_segment_ids,overview=copy(result.overview),conclusions=copy(result.core_content),
-        decisions=copy(result.decisions),action_items=copy(result.action_items,True),open_questions=copy(result.open_questions),summary=copy(result.summary))
+        decisions=copy(result.decisions),action_items=copy(result.action_items,True),open_questions=copy(result.open_questions),summary=copy(result.summary),
+        overflow=result.overflow)
     from .minutes import set_output_language
     document=set_output_language(document,settings.output_language or 'zh')
     if template.id=='online-interview':
@@ -68,6 +69,7 @@ def build_from_ai(created,result,settings,source=None,template=None):
         if (settings.output_language or 'zh')!=base.output_language:
             raise ValueError('转换纪要语言请使用 AI 基于全文生成，当前版本派生保留原有决策和人工内容')
         # Editorial variants cannot silently remove or change commitments and manual facts.
+        document.overflow=base.overflow
         for field in ('decisions','action_items','open_questions'):setattr(document,field,[item.model_copy(deep=True) for item in getattr(base,field)])
         for field in ('overview','conclusions','summary'):
             manual=[item.model_copy(deep=True) for item in getattr(base,field) if not item.source_segment_ids]

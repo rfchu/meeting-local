@@ -24,7 +24,7 @@ def prepare(db,mid,aid,include_citations):
             for index,tid in bindings.items() if tid in linked]
     if document.interview:
         document.interview.pending_review=[]
-    return {'document':document.model_dump(),'segments':segments,'revision':row['revision'],
+    return {'document':document.model_dump(exclude={'overflow'}),'segments':segments,'revision':row['revision'],
             'include_citations':include_citations,'task_status':status}
 
 
@@ -156,7 +156,7 @@ def external_projection(db, mid, payload, selection, columns=None):
     if selected - {item['id'] for item in candidates}:
         raise ValueError('有选入条目已变化或不可对外分享，请重新预览')
     return {
-        'document': projected.model_dump(),
+        'document': projected.model_dump(exclude={'overflow'}),
         'segments': [], 'revision': payload['revision'],
         'include_citations': False, 'task_status': [],
     }, candidates
@@ -184,7 +184,7 @@ def audience_document(db, mid, payload, audience, selection, template_version=0)
                   kind={'decisions':'decision_table','action_items':'action_table'}.get(key,'list')) for key in columns],
     )
     document.template_snapshot=layout.model_dump()
-    return {**projected,'document':document.model_dump(),'template_version':template_version,
+    return {**projected,'document':document.model_dump(exclude={'overflow'}),'template_version':template_version,
             'task_status':projected['task_status'] if 'action_items' in columns else []},candidates
 
 

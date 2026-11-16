@@ -23,7 +23,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import BaseDocTemplate, Frame, LongTable, PageTemplate, Paragraph, TableStyle
 
-from .analysis import AnalysisItem, MeetingAnalysis, AIMinutesResult, SECTION_NAMES, validate_citations
+from .analysis import AnalysisItem, MeetingAnalysis, AIMinutesResult, MinutesOverflow, SECTION_NAMES, validate_citations
 from .minutes_templates import MinutesTemplate, builtin_template, template_snapshot
 
 
@@ -73,6 +73,7 @@ class MeetingMinutes(BaseModel):
     open_questions: list[MinutesItem] = Field(default_factory=list, max_length=50)
 
     summary: list[MinutesItem] = Field(default_factory=list, max_length=50)
+    overflow: MinutesOverflow | None = None
 
     def all_items(self):
         for section in MINUTES_SECTIONS:
@@ -124,7 +125,7 @@ def set_output_language(document, language):
     return document
 
 
-def validate_minutes_citations(document: MeetingMinutes, valid_ids: set[str]):
+def validate_minutes_citations(document: MeetingMinutes, valid_ids: set[str], *, overflow_ids: set[str] | None = None):
     if not set(document.basic_info_source_segment_ids).issubset(valid_ids):
         raise ValueError("会议纪要基本信息包含不存在的原文引用")
     if document.interview:
@@ -133,6 +134,10 @@ def validate_minutes_citations(document: MeetingMinutes, valid_ids: set[str]):
     for item in document.all_items():
         if not set(item.source_segment_ids).issubset(valid_ids):
             raise ValueError("会议纪要包含不存在的原文引用")
+    if document.overflow:
+        available = valid_ids if overflow_ids is None else overflow_ids
+        if any(not available.issuperset(item.source_segment_ids) for item in document.overflow.all_items()):
+            raise ValueError("超限条目包含不存在的原文引用")
 
 
 def build_minutes(title: str, created: str, segments: list[dict], analysis: MeetingAnalysis, style: str, template: MinutesTemplate | None = None):
@@ -186,7 +191,8 @@ def build_ai_minutes(created: str, result: AIMinutesResult, template: MinutesTem
         attendees="、".join(result.basic_info.attendees),purpose=result.basic_info.purpose,style="ai",
         template_id=template.id,template_version=template.version,template_snapshot=template_snapshot(template),
         basic_info_source_segment_ids=result.basic_info.source_segment_ids,
-        overview=copy(result.core_content),action_items=copy(result.action_items,True),conclusions=copy(result.summary))
+        overview=copy(result.core_content),action_items=copy(result.action_items,True),conclusions=copy(result.summary),
+        overflow=result.overflow)
 
 
 def apply_polished_minutes(document: MeetingMinutes, result: MeetingAnalysis):

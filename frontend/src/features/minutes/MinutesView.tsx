@@ -237,6 +237,10 @@ export default function MinutesView(props: Props) {
   );
   const translations = artifact?.provenance.citation_translations as
     Record<string, string> | undefined;
+  const overflowSections = [
+    { label: "决定", items: draft?.overflow?.decisions ?? [] },
+    { label: "待办", items: draft?.overflow?.action_items ?? [] },
+  ].filter(({ items }) => items.length > 0);
   const itemSources = (item: MinutesItem, required: boolean) => {
     const expandedSources = required || showCitations || props.referenceMode;
     if (!expandedSources) {
@@ -674,6 +678,31 @@ export default function MinutesView(props: Props) {
           >
             {generating ? "正在生成…" : staleNotice.actionLabel}
           </button>
+        </div>
+      )}
+      {overflowSections.length > 0 && (
+        <div className="analysis-notice">
+          <details key={artifact?.id}>
+            <summary>
+              超出正文上限，未纳入
+              {overflowSections
+                .map(({ label, items }) => `${items.length} 条${label}`)
+                .join("、")} · 核对原文
+            </summary>
+            {overflowSections.map(({ label, items }) => (
+              <section key={label}>
+                <h3>未纳入的{label}</h3>
+                <ol>
+                  {items.map((item, index) => (
+                    <li key={index}>
+                      <p>{item.content}</p>
+                      {itemSources(item, true)}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
+          </details>
         </div>
       )}
       {!draft ? (

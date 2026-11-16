@@ -83,6 +83,15 @@ class AIMinutesBasicInfo(BaseModel):
     source_segment_ids: list[str]=Field(default_factory=list,max_length=100)
 
 
+class MinutesOverflow(BaseModel):
+    decisions: list[AnalysisItem] = Field(default_factory=list)
+    action_items: list[AnalysisItem] = Field(default_factory=list)
+
+    def all_items(self):
+        yield from self.decisions
+        yield from self.action_items
+
+
 class AIMinutesResult(BaseModel):
     interview:InterviewResult|None=None
     basic_info: AIMinutesBasicInfo
@@ -93,10 +102,12 @@ class AIMinutesResult(BaseModel):
     overview: list[AnalysisItem]=Field(default_factory=list,max_length=20)
     decisions: list[AnalysisItem]=Field(default_factory=list,max_length=100)
     open_questions: list[AnalysisItem]=Field(default_factory=list,max_length=100)
+    overflow: MinutesOverflow | None = None
 
     def all_items(self):
         yield from self.core_content;yield from self.action_items;yield from self.summary
         yield from self.overview;yield from self.decisions;yield from self.open_questions
+        if self.overflow:yield from self.overflow.all_items()
         if self.interview:yield from self.interview.analysis_items()
 
 
@@ -129,6 +140,8 @@ def normalize_generated_minutes(raw_result,valid_ids,speakers):
     """Bound generated lists while still checking references in overflow items."""
     if not isinstance(raw_result,dict):
         return
+    overflow = {}
+    raw_result.pop('overflow', None)
     basic_info=raw_result.get('basic_info')
     if isinstance(basic_info,dict):
         if 'source_segment_ids' in basic_info:
@@ -150,7 +163,12 @@ def normalize_generated_minutes(raw_result,valid_ids,speakers):
             unique_items = {}
             for item in validated:
                 unique_items.setdefault(item.model_dump_json(), item)
-            raw_result[section] = list(unique_items.values())[:limit]
+            distinct_items = list(unique_items.values())
+            raw_result[section] = distinct_items[:limit]
+            if section in MinutesOverflow.model_fields and len(distinct_items) > limit:
+                overflow[section] = distinct_items[limit:]
+    if overflow:
+        raw_result['overflow'] = overflow
 
 
 def validate_citations(result:MeetingAnalysis,valid_ids:set[str]):

@@ -185,6 +185,7 @@ def register_routes(app,services:ApplicationServices):
     @minutes_generation.track
     def generate_ai_minutes_sync(mid:str,body:AIMinutesGenerateInput):
         row=meeting(mid);segments=json.loads(row['segments'])
+        transcript_ids={segment['id'] for segment in segments}
         output_language=body.output_language or (body.composition.output_language if body.composition else None) or meeting_languages(store,mid)['output_language']
         if body.composition:body.composition.output_language=output_language
         if not segments:raise HTTPException(409,'文字稿为空，无法生成 AI 会议纪要')
@@ -209,7 +210,7 @@ def register_routes(app,services:ApplicationServices):
                 if source_document.output_language!=output_language:raise HTTPException(409,'转换纪要语言请使用 AI 基于全文生成')
                 canonical=canonical_source(source_document)
                 # Keep unreferenced manual additions outside the rewrite model and reattach verbatim.
-                source_payload=canonical.model_dump()
+                source_payload=canonical.model_dump(exclude={'overflow'})
                 for section in ('overview','conclusions','decisions','action_items','open_questions','summary'):
                     source_payload[section]=[item for item in source_payload[section] if item['source_segment_ids']]
                 context['source_minutes']=source_payload
@@ -248,7 +249,7 @@ def register_routes(app,services:ApplicationServices):
                 from ..interview import project
                 document=project(document)
             document=set_output_language(document,output_language)
-            validate_minutes_citations(document,{segment['id'] for segment in segments})
+            validate_minutes_citations(document,{segment['id'] for segment in segments},overflow_ids=transcript_ids)
         except (RuntimeError,ValueError,subprocess.TimeoutExpired) as error:raise HTTPException(409,str(error))
         aid=uid();provenance={'minutes_version':MINUTES_VERSION,'style':'ai','template_id':template.id,
             'template_version':template.version,'edited':False,'ai_generated':True,

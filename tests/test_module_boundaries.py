@@ -89,6 +89,16 @@ def test_http_contract_matches_pre_split_v22(tmp_path):
     assert interview_schema.pop('omitted_items')['default']==0
     assert interview_schema.pop('pending_review')['items']['$ref'].endswith('/PendingInterviewItem')
     assert schema['components']['schemas'].pop('PendingInterviewItem')
+    # Overflow review is an optional addition to saved minutes.
+    minutes_schema=schema['components']['schemas']['MeetingMinutes']
+    assert 'overflow' not in minutes_schema['required']
+    assert minutes_schema['properties'].pop('overflow')['anyOf']==[
+        {'$ref':'#/components/schemas/MinutesOverflow'},{'type':'null'},
+    ]
+    overflow_schema=schema['components']['schemas'].pop('MinutesOverflow')
+    assert set(overflow_schema['properties'])=={'decisions','action_items'}
+    assert all(field['items']['$ref'].endswith('/AnalysisItem') for field in overflow_schema['properties'].values())
+    assert schema['components']['schemas'].pop('AnalysisItem')['properties']['source_segment_ids']['minItems']==1
     evidence_schema=schema['components']['schemas']['Evidence']
     quote=evidence_schema['properties']['quote']
     assert quote.pop('default')==''

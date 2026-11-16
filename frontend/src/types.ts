@@ -485,6 +485,7 @@ export interface MinutesTemplate {
   sections: MinutesTemplateSection[];
 }
 export interface MeetingMinutes {
+  overflow?: { decisions: AnalysisItem[]; action_items: AnalysisItem[] } | null;
   output_language?: OutputLanguage;
   interview?: InterviewResult | null;
   interview_context?: InterviewPreparation | null;
