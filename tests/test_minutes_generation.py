@@ -104,6 +104,50 @@ def test_unsupported_native_endpoint_falls_back_without_reprobing(monkeypatch):
 
 
 
+def test_minutes_retry_switches_to_schema_and_checks_every_section(monkeypatch, tmp_path):
+    from scripts import lmstudio_analyze as script
+
+    response_format = LMStudioProvider._ai_minutes_response_format({'s1'}, set())
+    schema = response_format['json_schema']['schema']
+    for name in ('overview', 'decisions', 'open_questions'):
+        schema['required'].append(name)
+        schema['properties'][name] = schema['properties']['action_items']
+    valid = {'basic_info': {'topic': '测试纪要'}, 'core_content': [], 'action_items': [],
+             'summary': [], 'overview': [], 'open_questions': [],
+             'decisions': [{'content': '周五交付', 'source_segment_ids': ['s1']}]}
+    responses = [
+        {'content': '会议讨论了交付。'},
+        {**valid, 'decisions': [{'content': '周五交付'}]},
+        valid,
+    ]
+    requests = []
+
+    def send(url, headers, payload):
+        requests.append((url, payload))
+        content = json.dumps(responses.pop(0), ensure_ascii=False)
+        if url.endswith('/api/v1/chat'):
+            return {'output': [{'type': 'message', 'content': content}]}
+        return {'choices': [{'finish_reason': 'stop', 'message': {'content': content}}]}
+
+    request = tmp_path/'request.json'
+    output = tmp_path/'output.json'
+    request.write_text(json.dumps({'model': 'qwen-fixture', 'messages': [], 'response_format': response_format}))
+    monkeypatch.setattr(script, 'request_once', send)
+    monkeypatch.setenv('MEETING_LMSTUDIO_REASONING_OFF', '1')
+    monkeypatch.setattr('sys.argv', ['lmstudio_analyze.py', '--base-url', 'http://127.0.0.1:1234/v1',
+                                   '--request', str(request), '--output', str(output)])
+    script.main()
+
+    assert json.loads(output.read_text()) == valid
+    assert [url.rsplit('/', 1)[-1] for url, _ in requests] == ['chat', 'chat', 'completions']
+    for _, payload in requests[:2]:
+        assert payload['reasoning'] == 'off'
+        assert '"source_segment_ids":["原文片段 id"]' in payload['input']
+        assert '"enum"' not in payload['system_prompt']
+    assert requests[-1][1]['response_format'] == response_format
+    assert 'decisions[1]' in requests[-1][1]['messages'][-1]['content']
+
+
 def test_unknown_speakers_do_not_produce_empty_enum_in_schema():
     schema=LMStudioProvider._ai_minutes_response_format({'s1'},set())['json_schema']['schema']
     attendees=schema['properties']['basic_info']['properties']['attendees']
