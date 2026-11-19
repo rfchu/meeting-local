@@ -20,8 +20,10 @@ if [[ -n "${TINGJI_PORTABLE_RUNTIME_SOURCE:-}" ]]; then
   rsync -a --delete --exclude=static --exclude=__pycache__ app/ "$runtime/code/app/"
   rm -rf -- "$runtime/code/app/static"
   ditto "$TINGJI_PORTABLE_STATIC" "$runtime/code/app/static"
-  cp scripts/manage_service.py scripts/manage_backups.py scripts/host_delivery.py \
-    scripts/update_standalone.py "$runtime/code/scripts/"
+  # A reused runtime supplies dependencies, while Python entry points come from this checkout.
+  rm -rf -- "$runtime/code/scripts"
+  mkdir -p "$runtime/code/scripts"
+  cp scripts/*.py "$runtime/code/scripts/"
   for mode in backend qwen; do
     venv=.venv
     [[ "$mode" != qwen ]] || venv=.venv-qwen
