@@ -227,3 +227,15 @@ test('resolveMeetingStatusIndicator maps failed, running, cancelled, and ready s
     { tone: 'ready', label: '已有文字稿' },
   );
 });
+
+
+test('a companion quote opens the intended recording only in the recording workspace', () => {
+  const id = 'a'.repeat(32);
+  const hash = `#companion-recording=${id}&segment=range%3A2`;
+  assert.equal(parseShellHash(hash).segmentId, 'range:2');
+  const expected = { kind: 'recording', targetRecordingId: id, phase: 'setup' };
+  assert.deepEqual(createInitialShellState({ hash }).route, expected);
+  assert.deepEqual(reduceShellState(createInitialShellState(), { type: 'APPLY_HASH', hash }).route, expected);
+  assert.equal(createInitialShellState({ hash, browserWorkspace: true }).route.kind, 'meeting');
+  assert.deepEqual(parseShellHash(`#companion-recording=${id}&segment=%2Fbad`), {});
+});

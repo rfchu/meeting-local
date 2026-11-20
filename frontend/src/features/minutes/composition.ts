@@ -8,7 +8,7 @@ export type MinutesOptions = {
 export const defaultMinutesOptions: MinutesOptions = {
   template_id: "general-meeting",
   detail_level: "standard",
-  audience: "external",
+  audience: "internal",
   method: "ai",
 };
 export function readMinutesOptions(): MinutesOptions {
@@ -27,7 +27,10 @@ export function readMinutesOptions(): MinutesOptions {
       detail_level: ["brief", "standard", "detailed"].includes(raw.detail_level)
         ? raw.detail_level
         : "standard",
-      audience: raw.audience === "internal" ? "internal" : "external",
+      audience:
+        raw.audience === "external"
+          ? "external"
+          : defaultMinutesOptions.audience,
       method: "ai",
     };
   } catch {

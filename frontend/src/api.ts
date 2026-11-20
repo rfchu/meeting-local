@@ -1273,6 +1273,8 @@ export const api = {
       raw_text: string;
       captured_at?: number;
       synthesize?: boolean;
+      note_type?: import("./types").MeetingNoteType;
+      note_scope?: "personal" | "meeting";
       speaker_hint?: string;
       client_id?: string;
     },

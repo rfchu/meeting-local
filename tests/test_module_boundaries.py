@@ -65,9 +65,12 @@ def test_http_contract_matches_pre_split_v22(tmp_path):
     assert schema['components']['schemas'].pop('DownloadRequest')
     assert set(schema['paths'].pop('/api/runtime/model-import/activate')) == {'post'}
     assert schema['paths'].pop('/api/meetings/{mid}/minutes/jobs')
-    assert schema['components']['schemas'].pop('MinutesTaskInput')
+    assert schema['components']['schemas'].pop('MinutesTaskInput')['properties']['audience']['default']=='internal'
     assert set(schema['paths'].pop('/api/recordings/{rid}/notes/shorthand'))=={'get','post'}
-    assert schema['components']['schemas'].pop('ShorthandInput')
+    shorthand_schema=schema['components']['schemas'].pop('ShorthandInput')
+    assert shorthand_schema['properties']['note_type']['default']=='note'
+    assert shorthand_schema['properties']['note_scope']['default']=='personal'
+    assert set(shorthand_schema['required'])=={'raw_text'}
     assert schema['paths'].pop('/api/recordings/{rid}/candidates')
     assert schema['paths'].pop('/api/recordings/{rid}/candidates/{cid}/accept')
     assert schema['paths'].pop('/api/recordings/{rid}/candidates/{cid}/reject')
@@ -80,7 +83,13 @@ def test_http_contract_matches_pre_split_v22(tmp_path):
     assert schema['components']['schemas']['InterviewPreparation']['properties'].pop('speaker_roles')
     assert schema['components']['schemas']['InterviewQA']['properties'].pop('question_evidence')
     assert schema['components']['schemas'].pop('InterviewSpeakerRoles')
-    assert schema['components']['schemas']['ComposeInput']['properties'].pop('expected_analysis_id')
+    compose_properties=schema['components']['schemas']['ComposeInput']['properties']
+    assert compose_properties.pop('expected_analysis_id')
+    # This audience default changed intentionally. Keep the old value for the v22 comparison.
+    for name in ('ComposeInput','CompositionSettings'):
+        audience=schema['components']['schemas'][name]['properties']['audience']
+        assert audience['default']=='internal'
+        audience['default']='external'
     for contract in ('AnalysisJobInput', 'ComposeInput', 'MinutesPolishInput', 'AIMinutesGenerateInput'):
         for name in ('confirm_cloud', 'expected_provider'):
             assert schema['components']['schemas'][contract]['properties'].pop(name)

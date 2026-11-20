@@ -24,15 +24,18 @@ def test_companion_observes_only_and_pins_a_single_recording(tmp_path, monkeypat
     assert payload['snapshot']['lines'] == []
     second = services.recordings.create('audio/webm')['id']
     assert client.get(path).json()['snapshot']['phase'] == 'multiple'
-    monkeypatch.setattr(services.live_overview, 'read', lambda rid: {'items': [
+    monkeypatch.setattr(services.live_overview, 'read', lambda rid: {'enabled': True, 'version': 1, 'items': [
         {'content': rid, 'stale': False, 'decision': 'pending', 'evidence': [{'start': 0}]},
         {'content': 'older decision', 'stale': False, 'decision': 'pending', 'evidence': [{'start': 10}]},
         {'content': 'earlier action', 'stale': False, 'decision': 'pending', 'evidence': [{'start': 20}]},
-        {'content': 'updated decision', 'stale': False, 'decision': 'pending', 'evidence': [{'start': 5}, {'start': 35}]},
+        {'content': 'updated decision', 'stale': False, 'decision': 'pending', 'evidence': [{'start': 5, 'segment_id': 'range:0'}, {'start': 35, 'segment_id': 'range:1'}]},
         {'content': 'stale', 'stale': True, 'decision': 'pending', 'evidence': [{'start': 40}]},
         {'content': 'dismissed', 'stale': False, 'decision': 'dismissed', 'evidence': [{'start': 45}]},
     ]})
-    assert client.get(path, params={'rid': first, 'mode': 'highlights'}).json()['snapshot']['lines'] == [
+    highlights = client.get(path, params={'rid': first, 'mode': 'highlights'}).json()['snapshot']
+    assert highlights['overview_state'] == 'ready'
+    assert highlights['highlight_segment_id'] == 'range:1'
+    assert highlights['lines'] == [
         'updated decision', 'earlier action', 'older decision',
     ]
     assert client.get(path, params={'rid': '../x'}).status_code == 422

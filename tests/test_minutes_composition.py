@@ -335,3 +335,8 @@ def test_invalid_reference_after_generated_minutes_limit_is_rejected(tmp_path):
 
     with pytest.raises(ValueError, match='包含不存在的原文引用'):
         provider.generate_ai_minutes('synthetic', segments, {}, tmp_path/'result', run)
+
+
+def test_minutes_composition_defaults_to_internal_audience():
+    assert CompositionSettings().audience == 'internal'
+    assert CompositionSettings(audience='external').audience == 'external'

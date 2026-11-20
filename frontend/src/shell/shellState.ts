@@ -88,11 +88,13 @@ export type AppShellAction =
   | { type: "CLOSE_MODAL" }
   | { type: "APPLY_HASH"; hash: string };
 
-const COMPANION_HASH_RE = /^#companion-recording=([0-9a-f]{32})$/;
+const COMPANION_HASH_RE =
+  /^#companion-recording=([0-9a-f]{32})(?:&segment=([^&]{1,480}))?$/;
 
 export function parseShellHash(hash: string): {
   managementPage?: ManagementPage;
   companionId?: string;
+  segmentId?: string;
 } {
   if (hash === "#management/tasks") {
     return { managementPage: "tasks" };
@@ -100,9 +102,16 @@ export function parseShellHash(hash: string): {
   if (hash === "#management/recovery") {
     return { managementPage: "recovery" };
   }
-  const companion = COMPANION_HASH_RE.exec(hash)?.[1];
+  const companion = COMPANION_HASH_RE.exec(hash);
   if (companion) {
-    return { companionId: companion };
+    if (!companion[2]) return { companionId: companion[1] };
+    try {
+      const segmentId = decodeURIComponent(companion[2]);
+      if (/^[A-Za-z0-9_.:-]{1,160}$/.test(segmentId))
+        return { companionId: companion[1], segmentId };
+    } catch {
+      // Ignore a malformed native route.
+    }
   }
   return {};
 }
@@ -151,6 +160,12 @@ export function createInitialShellState({
 
   if (parsed.managementPage && !browserWorkspace) {
     route = { kind: "management", page: parsed.managementPage };
+  } else if (parsed.companionId && parsed.segmentId && !browserWorkspace) {
+    route = {
+      kind: "recording",
+      targetRecordingId: parsed.companionId,
+      phase: "setup",
+    };
   } else if (parsed.companionId) {
     modal = { kind: "companion", id: parsed.companionId };
   }
@@ -271,6 +286,12 @@ export function reduceShellState(
           returnRoute: resolveReturnRoute(state),
           modal: null,
         };
+      }
+      if (parsed.companionId && parsed.segmentId && !state.browserWorkspace) {
+        return reduceShellState(state, {
+          type: "OPEN_RECORDING",
+          targetRecordingId: parsed.companionId,
+        });
       }
       if (parsed.companionId) {
         return {

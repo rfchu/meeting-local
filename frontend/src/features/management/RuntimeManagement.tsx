@@ -180,6 +180,7 @@ export default function RuntimeManagement({
   const activeJobCount = data
     ? (data.job_counts.running || 0) + (data.job_counts.queued || 0)
     : 0;
+  const hasFailedJobs = !!data?.job_counts.failed;
   const hasEnvIssue = data
     ? data.issues.length > 0 ||
       !data.storage.writable ||
@@ -301,7 +302,7 @@ export default function RuntimeManagement({
           ))}
           <div className="management-nav-footer">
             <span className="nav-privacy-tag">
-              <IconLock size={12} /> 纯本地运行 · 隐私无传输
+              <IconLock size={12} /> 录音与转写在本机处理
             </span>
           </div>
         </nav>
@@ -374,15 +375,47 @@ export default function RuntimeManagement({
             </div>
           )}
 
-          {/* 运行总览 */}
-          {page === "overview" && data && (
-            <RuntimeOverviewPage data={data} onPage={onPage} />
+          {page === "overview" && (
+            <section
+              className="management-section runtime-next-actions"
+              aria-label="需要处理"
+            >
+              <strong>需要处理</strong>
+              {hasEnvIssue && (
+                <button onClick={() => onPage("environment")}>
+                  检查运行环境
+                </button>
+              )}
+              {activeJobCount > 0 && (
+                <button onClick={() => onPage("tasks")}>
+                  查看 {activeJobCount} 个处理中的任务
+                </button>
+              )}
+              {hasFailedJobs && (
+                <button onClick={() => onPage("tasks")}>查看失败任务</button>
+              )}
+              {recoveryCount > 0 && (
+                <button onClick={() => onPage("recovery")}>
+                  检查 {recoveryCount} 条待恢复录音
+                </button>
+              )}
+              {data &&
+                !hasEnvIssue &&
+                !activeJobCount &&
+                !hasFailedJobs &&
+                !recoveryCount && (
+                  <span className="muted">暂无需要处理的事项</span>
+                )}
+            </section>
           )}
           {page === "overview" && (
             <RuntimeRecordingsPanel
               onRecording={() => leave(onRecording)}
               onRecovery={() => onPage("recovery")}
             />
+          )}
+          {page === "overview" && data && (
+            <RuntimeOverviewPage data={data} onPage={onPage} />
           )}
 
           {/* 任务队列 */}

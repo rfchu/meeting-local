@@ -40,7 +40,7 @@ export interface AppModalsProps {
   selectedMinutesId: string | null;
   showCitations: boolean;
   onPreviewClose: () => void;
-  onExportMinutes: (format: "docx" | "pdf") => void;
+  onExportMinutes: (format: "docx" | "pdf" | "md") => void;
 
   // Companion
   companionId?: string;
@@ -128,15 +128,39 @@ export const AppModals: React.FC<AppModalsProps> = React.memo(
             ) : null;
           })()}
 
-        {previewOpen && minutesDraft && meeting && (
-          <MinutesPreview
-            meetingId={meeting.id}
-            artifactId={selectedMinutesId}
-            includeCitations={showCitations}
-            onClose={onPreviewClose}
-            onExport={onExportMinutes}
-          />
-        )}
+        {previewOpen &&
+          minutesDraft &&
+          meeting &&
+          (() => {
+            const selected = meeting.artifacts.find(
+              (item) => item.id === selectedMinutesId,
+            );
+            if (!selected) return null;
+            const versions = meeting.artifacts.filter(
+              (item) => item.kind === "meeting_minutes",
+            );
+            const version = versions.length - versions.indexOf(selected);
+            const settings = selected.provenance.composition as
+              { audience?: string } | undefined;
+            const audience = settings?.audience;
+            return (
+              <MinutesPreview
+                meetingId={meeting.id}
+                artifactId={selected.id}
+                includeCitations={showCitations}
+                versionLabel={`版本 ${version} · ${selected.id === meeting.active_minutes_id ? "已采用" : "草稿／历史版本"}`}
+                audienceLabel={
+                  audience === "external"
+                    ? "对外版"
+                    : audience === "internal"
+                      ? "内部版"
+                      : "受众未标记"
+                }
+                onClose={onPreviewClose}
+                onExport={onExportMinutes}
+              />
+            );
+          })()}
 
         {companionId && (
           <CompanionRecordingStatus

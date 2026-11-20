@@ -69,7 +69,7 @@ final class CompanionController: NSObject, NSWindowDelegate {
     private let client: ServiceClient
     private let returnButton = NSButton()
     private var observation = CompanionObservation()
-    var returnToRecording: (String) -> Void = { _ in }
+    var returnToRecording: (String, String?) -> Void = { _, _ in }
     private let configuration: HostConfiguration
     private var timer: Timer?
     private var generation = ProbeGeneration()
@@ -239,7 +239,8 @@ final class CompanionController: NSObject, NSWindowDelegate {
 
     @objc private func openRecording() {
         guard let rid = observation.target(at: Date()) else { showUnavailable(); poll(); return }
-        returnToRecording(rid)
+        let segment = mode == .highlights ? observation.latest?.highlight_segment_id : nil
+        returnToRecording(rid, segment)
     }
 
     private func showUnavailable() {
@@ -285,10 +286,20 @@ final class CompanionController: NSObject, NSWindowDelegate {
                 renderDrafts(drafts)
                 if bilingual { requestTranslation(snapshot) }
             case .highlights:
-                content.stringValue = snapshot.lines.isEmpty ? "暂无会中重点" :
-                    snapshot.lines.prefix(3).map { "• " + $0 }.joined(separator: "\n")
+                if snapshot.lines.isEmpty {
+                    switch snapshot.overview_state {
+                    case "off": content.stringValue = "AI 概览未开启"
+                    case "waiting": content.stringValue = "等待 AI 概览首版"
+                    default: content.stringValue = "暂无会中重点"
+                    }
+                } else {
+                    content.stringValue = snapshot.lines.prefix(3).map { "• " + $0 }.joined(separator: "\n")
+                }
             }
         }
+        let returnLabel = mode == .highlights && snapshot.highlight_segment_id != nil ? "回看最新重点原话" : "返回本场"
+        returnButton.setAccessibilityLabel(returnLabel)
+        returnButton.toolTip = returnLabel
         returnButton.isHidden = snapshot.recording_id == nil
         resize()
     }

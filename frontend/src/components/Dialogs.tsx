@@ -475,14 +475,18 @@ export function MinutesPreview({
   meetingId,
   artifactId,
   includeCitations,
+  versionLabel,
+  audienceLabel,
   onClose,
   onExport,
 }: {
   meetingId: string;
   artifactId?: string | null;
   includeCitations: boolean;
+  versionLabel: string;
+  audienceLabel: string;
   onClose: () => void;
-  onExport: (format: "docx" | "pdf") => void;
+  onExport: (format: "docx" | "pdf" | "md") => void;
 }) {
   const previewUrl = `/api/meetings/${meetingId}/minutes/export/pdf?include_citations=${includeCitations}&inline=true${artifactId ? `&artifact_id=${encodeURIComponent(artifactId)}` : ""}`;
   return (
@@ -490,7 +494,9 @@ export function MinutesPreview({
       <div className="preview-header">
         <div>
           <h2>纪要导出预览</h2>
-          <p>按最终 A4 PDF 版式显示；Word 使用相同的信息层级和表格规格。</p>
+          <p>
+            {versionLabel} · {audienceLabel} · A4 预览
+          </p>
         </div>
         <button className="text-btn" onClick={onClose}>
           关闭
@@ -500,6 +506,7 @@ export function MinutesPreview({
         <iframe title="会议纪要 A4 导出预览" src={previewUrl} />
       </div>
       <div className="preview-actions">
+        <button onClick={() => onExport("md")}>导出 Markdown</button>
         <button onClick={() => onExport("docx")}>导出 Word</button>
         <button className="primary" onClick={() => onExport("pdf")}>
           导出 PDF

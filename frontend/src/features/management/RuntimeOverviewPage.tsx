@@ -31,121 +31,6 @@ export default function RuntimeOverviewPage({
 
   return (
     <div className="runtime-overview-container">
-      {/* 4 大核心 KPI 指标卡 */}
-      <div className="management-cards">
-        <article
-          className="management-card-kpi clickable"
-          onClick={() => onPage("overview")}
-          title="点击查看会话详情"
-        >
-          <div className="kpi-header">
-            <span className="kpi-icon">
-              <IconMic size={16} />
-            </span>
-            <span
-              className={`kpi-status-badge ${
-                data.sessions.length ? "active" : "idle"
-              }`}
-            >
-              {data.sessions.length ? "● 采集中" : "○ 就绪待命"}
-            </span>
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">实时识别会话</span>
-            <div className="kpi-metric">
-              <strong>{data.sessions.length}</strong>
-              <small>场进行中</small>
-            </div>
-            <p className="kpi-desc">包含运行、暂停与收尾中的流式会话</p>
-          </div>
-        </article>
-
-        <article
-          className="management-card-kpi clickable"
-          onClick={() => onPage("models")}
-          title="点击管理语音识别引擎"
-        >
-          <div className="kpi-header">
-            <span className="kpi-icon">
-              <IconZap size={16} />
-            </span>
-            <span
-              className={`kpi-status-badge ${
-                readyEngines === totalEngines ? "ready" : "warning"
-              }`}
-            >
-              {readyEngines === totalEngines ? "✓ 全部就绪" : "部分待就绪"}
-            </span>
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">离线语音识别 (ASR)</span>
-            <div className="kpi-metric">
-              <strong>
-                {readyEngines}
-                <span className="metric-divider">/</span>
-                {totalEngines}
-              </strong>
-              <small>引擎就绪</small>
-            </div>
-            <p className="kpi-desc">Qwen3-ASR (1.7B) · Whisper large</p>
-          </div>
-        </article>
-
-        <article
-          className="management-card-kpi clickable"
-          onClick={() => onPage("models")}
-          title="点击配置大模型服务商"
-        >
-          <div className="kpi-header">
-            <span className="kpi-icon">
-              <IconCpu size={16} />
-            </span>
-            <span
-              className={`kpi-status-badge ${
-                data.llm.profiles.length > 0 ? "ready" : "idle"
-              }`}
-            >
-              {data.llm.profiles.length > 0 ? "已接入" : "未配置"}
-            </span>
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">语言模型 (LLM) 服务</span>
-            <div className="kpi-metric">
-              <strong>{data.llm.profiles.length}</strong>
-              <small>个服务商</small>
-            </div>
-            <p className="kpi-desc">LM Studio · Ollama · 本地/云端提供商</p>
-          </div>
-        </article>
-
-        <article
-          className="management-card-kpi clickable"
-          onClick={() => onPage("tasks")}
-          title="点击查看任务队列与进度"
-        >
-          <div className="kpi-header">
-            <span className="kpi-icon">
-              <IconClock size={16} />
-            </span>
-            <span
-              className={`kpi-status-badge ${
-                pendingJobs > 0 ? "active" : "idle"
-              }`}
-            >
-              {pendingJobs > 0 ? "● 排队处理中" : "○ 队列空闲"}
-            </span>
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">后台作业流水线</span>
-            <div className="kpi-metric">
-              <strong>{pendingJobs}</strong>
-              <small>个待完成</small>
-            </div>
-            <p className="kpi-desc">音频转写、AI 纪要与分析作业排队</p>
-          </div>
-        </article>
-      </div>
-
       {/* 系统运行异常警报条 */}
       {hasIssues && (
         <section className="management-alert-box" role="alert">
@@ -308,6 +193,120 @@ export default function RuntimeOverviewPage({
           </div>
         )}
       </section>
+      {/* 4 大核心 KPI 指标卡 */}
+      <div className="management-cards">
+        <article
+          className="management-card-kpi clickable"
+          onClick={() => onPage("overview")}
+          title="点击查看会话详情"
+        >
+          <div className="kpi-header">
+            <span className="kpi-icon">
+              <IconMic size={16} />
+            </span>
+            <span
+              className={`kpi-status-badge ${
+                data.sessions.length ? "active" : "idle"
+              }`}
+            >
+              {data.sessions.length ? "● 采集中" : "○ 就绪待命"}
+            </span>
+          </div>
+          <div className="kpi-body">
+            <span className="kpi-label">实时识别会话</span>
+            <div className="kpi-metric">
+              <strong>{data.sessions.length}</strong>
+              <small>场进行中</small>
+            </div>
+            <p className="kpi-desc">包含运行、暂停与收尾中的流式会话</p>
+          </div>
+        </article>
+
+        <article
+          className="management-card-kpi clickable"
+          onClick={() => onPage("models")}
+          title="点击管理语音识别引擎"
+        >
+          <div className="kpi-header">
+            <span className="kpi-icon">
+              <IconZap size={16} />
+            </span>
+            <span
+              className={`kpi-status-badge ${
+                readyEngines === totalEngines ? "ready" : "warning"
+              }`}
+            >
+              {readyEngines === totalEngines ? "✓ 全部就绪" : "部分待就绪"}
+            </span>
+          </div>
+          <div className="kpi-body">
+            <span className="kpi-label">离线语音识别 (ASR)</span>
+            <div className="kpi-metric">
+              <strong>
+                {readyEngines}
+                <span className="metric-divider">/</span>
+                {totalEngines}
+              </strong>
+              <small>引擎就绪</small>
+            </div>
+            <p className="kpi-desc">Qwen3-ASR (1.7B) · Whisper large</p>
+          </div>
+        </article>
+
+        <article
+          className="management-card-kpi clickable"
+          onClick={() => onPage("models")}
+          title="点击配置大模型服务商"
+        >
+          <div className="kpi-header">
+            <span className="kpi-icon">
+              <IconCpu size={16} />
+            </span>
+            <span
+              className={`kpi-status-badge ${
+                data.llm.profiles.length > 0 ? "ready" : "idle"
+              }`}
+            >
+              {data.llm.profiles.length > 0 ? "已接入" : "未配置"}
+            </span>
+          </div>
+          <div className="kpi-body">
+            <span className="kpi-label">语言模型 (LLM) 服务</span>
+            <div className="kpi-metric">
+              <strong>{data.llm.profiles.length}</strong>
+              <small>个服务商</small>
+            </div>
+            <p className="kpi-desc">LM Studio · Ollama · 本地/云端提供商</p>
+          </div>
+        </article>
+
+        <article
+          className="management-card-kpi clickable"
+          onClick={() => onPage("tasks")}
+          title="点击查看任务队列与进度"
+        >
+          <div className="kpi-header">
+            <span className="kpi-icon">
+              <IconClock size={16} />
+            </span>
+            <span
+              className={`kpi-status-badge ${
+                pendingJobs > 0 ? "active" : "idle"
+              }`}
+            >
+              {pendingJobs > 0 ? "● 排队处理中" : "○ 队列空闲"}
+            </span>
+          </div>
+          <div className="kpi-body">
+            <span className="kpi-label">后台作业流水线</span>
+            <div className="kpi-metric">
+              <strong>{pendingJobs}</strong>
+              <small>个待完成</small>
+            </div>
+            <p className="kpi-desc">音频转写、AI 纪要与分析作业排队</p>
+          </div>
+        </article>
+      </div>
     </div>
   );
 }

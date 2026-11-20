@@ -77,30 +77,34 @@ export default function AnalysisView({
           >
             {current ? "重新生成会议分析" : "生成会议分析"}
           </button>
-          <button
-            disabled={!current || transcriptDirty || composing || running}
-            onClick={onCompose}
-          >
-            用这份分析生成纪要草稿
-          </button>
+          {artifact && (
+            <button
+              disabled={!current || transcriptDirty || composing || running}
+              onClick={onCompose}
+            >
+              用这份分析生成纪要草稿
+            </button>
+          )}
           <button className="text-btn" onClick={onConfigure}>
             {profile?.name || model || "配置分析模型"} · 运行与模型管理
           </button>
-          <select
-            id="analysisExport"
-            aria-label="导出会议分析"
-            value=""
-            onChange={(e) => {
-              if (e.target.value)
-                download(
-                  `/meetings/${meeting.id}/analysis/export/${e.target.value}`,
-                );
-            }}
-          >
-            <option value="">导出分析 ↓</option>
-            <option value="md">Markdown</option>
-            <option value="json">结构化 JSON</option>
-          </select>
+          {artifact && (
+            <select
+              id="analysisExport"
+              aria-label="导出会议分析"
+              value=""
+              onChange={(e) => {
+                if (e.target.value)
+                  download(
+                    `/meetings/${meeting.id}/analysis/export/${e.target.value}`,
+                  );
+              }}
+            >
+              <option value="">导出分析 ↓</option>
+              <option value="md">Markdown</option>
+              <option value="json">结构化 JSON</option>
+            </select>
+          )}
         </div>
       </div>
       {showJobCard && job && (
@@ -134,39 +138,12 @@ export default function AnalysisView({
       {!artifact ? (
         <div className="analysis-empty-dashboard">
           <div className="analysis-empty-card">
-            <div className="analysis-empty-badge">深度研判与洞察</div>
-            <h3>尚未运行会议深度分析</h3>
+            <h3>尚未生成会议分析</h3>
             <p className="analysis-empty-desc">
-              基于当前完整文字稿提炼会议概述、关键讨论、已定事项、待办与待确认问题，每条结论均关联原文片段，点击时间戳即可定位回听。
+              生成后可按原文核对讨论、已定事项与后续行动。
             </p>
-            <div className="analysis-value-grid">
-              <div className="analysis-value-item">
-                <strong>会议概述与关键讨论</strong>
-                <span>提炼核心内容与重要讨论点，关联原文出处</span>
-              </div>
-              <div className="analysis-value-item">
-                <strong>已定事项与待办清单</strong>
-                <span>整理明确决议、负责人与截止时间</span>
-              </div>
-              <div className="analysis-value-item">
-                <strong>待确认问题与原声回听</strong>
-                <span>汇总待澄清事项，点击引用时间定位原声片段</span>
-              </div>
-            </div>
-            {environment?.analysis.ready && meeting.revision ? (
-              <button
-                className="primary analysis-start-btn"
-                disabled={running}
-                onClick={onGenerate}
-              >
-                {running ? "正在研判中…" : "立即生成会议深度研判"}
-              </button>
-            ) : (
-              <p className="muted">
-                {!meeting.revision
-                  ? "请先完成录音转写，再生成深度研判。"
-                  : "请先在「运行与模型管理」中配置可用的分析模型。"}
-              </p>
+            {!environment?.analysis.ready && (
+              <p className="muted">请先配置可用的分析模型。</p>
             )}
           </div>
         </div>

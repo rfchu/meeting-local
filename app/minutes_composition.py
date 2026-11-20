@@ -10,7 +10,7 @@ class CompositionSettings(BaseModel):
     output_language:OutputLanguage|None=None
     template_id:str=Field(default='general-meeting',max_length=100)
     detail_level:Literal['brief','standard','detailed']='standard'
-    audience:Literal['external','internal']='external'
+    audience:Literal['external','internal']='internal'
     method:Literal['ai','analysis','current']='ai'
 
 class ProviderSelection(BaseModel):
