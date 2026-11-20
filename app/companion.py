@@ -60,18 +60,10 @@ def snapshot(services, mode, rid=None):
         except (OSError, ValueError, TypeError, KeyError):
             pass
     if mode == 'highlights':
-        overview = services.live_overview.read(rid)
-        items = [item for item in overview['items']
+        items = [item for item in services.live_overview.read(rid)['items']
                  if not item['stale'] and item['decision'] != 'dismissed']
         items.sort(key=lambda item: max((entry['start'] for entry in item['evidence']), default=0), reverse=True)
         result['lines'] = [item['content'][:350] for item in items[:3]]
-        result['overview_state'] = (
-            'ready' if items or overview['version'] else
-            'waiting' if overview['enabled'] else 'off'
-        )
-        if items and items[0]['evidence']:
-            evidence = max(items[0]['evidence'], key=lambda item: item['start'])
-            result['highlight_segment_id'] = evidence.get('segment_id')
     if mode in ('original', 'bilingual') and (engine := value['asr']['engine']):
         result.update(subtitles(services, rid, engine, mode == 'bilingual'))
     return result

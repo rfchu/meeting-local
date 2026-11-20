@@ -17,7 +17,6 @@ interface Props {
   onSelect: (id: string) => void;
   onUpload: (file: File) => void;
   onRecord?: () => void;
-  recordLabel: string;
   onFollowups: () => void;
   onManage?: () => void;
   onSearch: () => void;
@@ -36,7 +35,6 @@ export default function Sidebar({
   onSelect,
   onUpload,
   onRecord,
-  recordLabel,
   onFollowups,
   onManage,
   onSearch,
@@ -67,7 +65,7 @@ export default function Sidebar({
             disabled={uploading || recordingLocked}
             onClick={onRecord}
           >
-            <span className="record-dot" /> {recordLabel}
+            <span className="record-dot" /> 开始实时记录
           </button>
         )}
         <button

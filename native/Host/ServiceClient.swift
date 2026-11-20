@@ -215,8 +215,6 @@ struct CompanionSnapshot: Decodable {
         let index: Int
         let profile_id: String
     }
-    let overview_state: String?
-    let highlight_segment_id: String?
     let subtitle_seq: Int?
     let drafts: [Draft]?
     let translation_request: TranslationRequest?

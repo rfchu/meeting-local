@@ -8,6 +8,8 @@ import {
   IconBook,
   IconBriefcase,
   IconClipboard,
+  IconCpu,
+  IconEdit,
   IconFileText,
   IconGlobe,
   IconHeadphones,
@@ -19,6 +21,7 @@ import {
   IconPin,
   IconSave,
   IconShield,
+  IconSliders,
   IconSparkles,
   IconTarget,
 } from "../../styles/icons";
@@ -44,6 +47,7 @@ export type RecordingSetupViewProps = Pick<
   | "setAutoProcess"
   | "preflight"
   | "engines"
+  | "setEchoMode"
   | "onModels"
   | "termsOpen"
   | "setTermsOpen"
@@ -77,6 +81,7 @@ export default function RecordingSetupView({
   autoProcess,
   setAutoProcess,
   preflight,
+  setEchoMode,
   engines,
   onModels,
   setTermsOpen,
@@ -157,7 +162,7 @@ export default function RecordingSetupView({
             ← 返回
           </button>
           <div className="setup-title-group">
-            <h2>开始录音</h2>
+            <h2>会前准备与就绪舱</h2>
             <span className="setup-status-pill">
               {requesting
                 ? "正在启动录音通道…"
@@ -170,7 +175,7 @@ export default function RecordingSetupView({
               title={
                 isCloudMinutes
                   ? "录音与实时识别纯本地离线处理；会后纪要经由您核对确认后发送至所选云端模型"
-                  : "录音与转写在本机处理"
+                  : "纯本地离线处理 · 无云端数据传输"
               }
             >
               {isCloudMinutes ? (
@@ -183,12 +188,12 @@ export default function RecordingSetupView({
                 </>
               ) : (
                 <>
-                  <IconLock size={12} /> 本机录音与转写
+                  <IconLock size={12} /> 纯本地离线
                 </>
               )}
               {preflight?.storage.writable === false
                 ? " · 存储异常"
-                : captureSource !== "browser" && !nativeCapability?.available
+                : !nativeCapability?.available
                   ? " · 需音频授权"
                   : ""}
             </span>
@@ -198,7 +203,7 @@ export default function RecordingSetupView({
           <button
             type="button"
             className="setup-mgmt-link"
-            onClick={() => onModels("environment")}
+            onClick={onModels}
             title="查看完整依赖、模型及环境自检"
           >
             运行与模型管理
@@ -243,394 +248,40 @@ export default function RecordingSetupView({
       {/* 主体双栏工作台：杜绝使用全局污染的 aside / main 语义化标签 */}
       <div className="setup-body">
         <div className="setup-grid">
-          <div className="setup-card">
+          {/* 左翼：会议背景与讨论诉求画布 */}
+          <div className="setup-card setup-main-card">
             <div className="setup-card-header">
-              <div className="setup-card-title-row">
-                <span className="setup-card-icon">
-                  <IconMic size={16} />
-                </span>
+              <div className="setup-card-header-row">
                 <div>
-                  <h3>录音音源</h3>
-                  <p>选择参会形式，可按当前音源试录并回听。</p>
+                  <div className="setup-eyebrow-tag">
+                    PRE-MEETING CONTEXT · 会议预设
+                  </div>
+                  <h3>
+                    <IconEdit size={16} /> 会议背景与讨论诉求
+                  </h3>
+                  <p>
+                    提前填写会议主题与讨论重点，帮助会中抓取关键决策及会后生成精准纪要。
+                  </p>
                 </div>
-              </div>
-            </div>
-
-            {/* 2x2 紧凑收音卡片矩阵 */}
-            <div
-              className="setup-source-grid"
-              role="radiogroup"
-              aria-label="收音方案"
-            >
-              <button
-                type="button"
-                className={`setup-source-card ${captureSource === "macos-both" ? "selected" : ""}`}
-                disabled={!nativeCapability?.available}
-                onClick={() => setCaptureSource("macos-both")}
-              >
-                <div className="setup-source-card-top">
-                  <span className="setup-source-icon">
-                    <IconHeadphones size={15} />
-                  </span>
-                  <strong>混合会议</strong>
-                  {captureSource === "macos-both" && (
-                    <span className="source-check-badge">✓</span>
-                  )}
-                </div>
-                <span className="setup-source-desc">电脑声音 ＋ 麦克风</span>
-                <small className="setup-source-sub">
-                  腾讯会议 / 飞书 / Zoom
-                </small>
-              </button>
-
-              <button
-                type="button"
-                className={`setup-source-card ${captureSource === "macos-microphone" ? "selected" : ""}`}
-                disabled={
-                  !nativeCapability?.available ||
-                  !nativeCapability.microphone_only_supported
-                }
-                onClick={() => setCaptureSource("macos-microphone")}
-              >
-                <div className="setup-source-card-top">
-                  <span className="setup-source-icon">
-                    <IconMic size={15} />
-                  </span>
-                  <strong>现场会议</strong>
-                  {captureSource === "macos-microphone" && (
-                    <span className="source-check-badge">✓</span>
-                  )}
-                </div>
-                <span className="setup-source-desc">仅麦克风输入</span>
-                <small className="setup-source-sub">线下会议室现场交流</small>
-              </button>
-
-              <button
-                type="button"
-                className={`setup-source-card ${captureSource === "macos-system" ? "selected" : ""}`}
-                disabled={!nativeCapability?.available}
-                onClick={() => setCaptureSource("macos-system")}
-              >
-                <div className="setup-source-card-top">
-                  <span className="setup-source-icon">
-                    <IconLaptop size={15} />
-                  </span>
-                  <strong>线上旁听</strong>
-                  {captureSource === "macos-system" && (
-                    <span className="source-check-badge">✓</span>
-                  )}
-                </div>
-                <span className="setup-source-desc">仅电脑声音</span>
-                <small className="setup-source-sub">
-                  线上培训 / 直播 / 讲座
-                </small>
-              </button>
-
-              {browserCaptureAllowed() ? (
-                <button
-                  type="button"
-                  className={`setup-source-card ${captureSource === "browser" ? "selected" : ""}`}
-                  onClick={() => setCaptureSource("browser")}
+                {/* 场景模式选择 */}
+                <div
+                  className="setup-mode-toggle"
+                  role="radiogroup"
+                  aria-label="会议场景类型"
                 >
-                  <div className="setup-source-card-top">
-                    <span className="setup-source-icon">
-                      <IconGlobe size={15} />
-                    </span>
-                    <strong>浏览器麦克风</strong>
-                    {captureSource === "browser" && (
-                      <span className="source-check-badge">✓</span>
-                    )}
-                  </div>
-                  <span className="setup-source-desc">免插件采集</span>
-                  <small className="setup-source-sub">Web API 兼容模式</small>
-                </button>
-              ) : (
-                <div className="setup-source-card disabled-placeholder">
-                  <div className="setup-source-card-top">
-                    <span className="setup-source-icon">
-                      <IconLock size={15} />
-                    </span>
-                    <strong>系统收音就绪</strong>
-                  </div>
-                  <span className="setup-source-desc">原生高保真离线采集</span>
-                  <small className="setup-source-sub">低延迟 · 纯本地</small>
-                </div>
-              )}
-            </div>
-
-            {captureSource === "macos-both" && (
-              <div className="setup-audio-default">
-                <span>
-                  回声消除 · {echoMode === "aec3" ? "WebRTC AEC3" : "标准处理"}
-                </span>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() => onModels("environment")}
-                >
-                  修改音频偏好
-                </button>
-              </div>
-            )}
-
-            {/* 专业拟真音源试录与电平监听台 */}
-            <AudioCheck
-              key={captureSource}
-              source={captureSource}
-              engine={draftEngine}
-              engineReady={
-                !!engines.find((engine) => engine.id === draftEngine)?.ready
-              }
-              onActiveChange={setTestingAudio}
-            />
-          </div>
-
-          <div className="setup-sidebar-card">
-            <details className="setup-card setup-optional">
-              <summary>会议背景（可选）</summary>
-              <div className="setup-card-header">
-                <div className="setup-card-header-row">
-                  <div>
-                    <p>可补充议程、参会人或面试背景，供会后整理参考。</p>
-                  </div>
-                  {/* 场景模式选择 */}
-                  <div
-                    className="setup-mode-toggle"
-                    role="radiogroup"
-                    aria-label="会议场景类型"
+                  <button
+                    type="button"
+                    className={`setup-mode-btn ${meetingMode === "general" ? "active" : ""}`}
+                    onClick={() => setMeetingMode("general")}
                   >
-                    <button
-                      type="button"
-                      className={`setup-mode-btn ${meetingMode === "general" ? "active" : ""}`}
-                      onClick={() => setMeetingMode("general")}
-                    >
-                      <IconPin size={14} /> 常规业务会议
-                    </button>
-                    <button
-                      type="button"
-                      className={`setup-mode-btn ${meetingMode === "interview" ? "active" : ""}`}
-                      onClick={() => {
-                        setMeetingMode("interview");
-                        if (!brief.interview) {
-                          setBrief({
-                            ...brief,
-                            interview: {
-                              candidate: "",
-                              role: "",
-                              round: "",
-                              interviewers: "",
-                              questions: "",
-                              job_description: "",
-                              focus: "",
-                            },
-                          });
-                        }
-                      }}
-                    >
-                      <IconBriefcase size={14} /> 招聘面试考察
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 会议主题 */}
-              <div className="setup-field">
-                <label htmlFor="setup-title">会议主题（可选）</label>
-                <input
-                  id="setup-title"
-                  className="setup-title-input"
-                  value={brief.title}
-                  maxLength={200}
-                  onChange={(e) =>
-                    setBrief({ ...brief, title: e.target.value })
-                  }
-                  placeholder="输入会议主题（如：2026 Q4 产品规划评审、业务架构方案交流...）"
-                />
-              </div>
-
-              {meetingMode === "general" ? (
-                <>
-                  {/* 计划参会人 */}
-                  <div className="setup-field">
-                    <label htmlFor="setup-participants">
-                      计划参会人（可选）
-                    </label>
-                    <input
-                      id="setup-participants"
-                      className="setup-input"
-                      value={brief.participants}
-                      maxLength={1000}
-                      onChange={(e) =>
-                        setBrief({ ...brief, participants: e.target.value })
-                      }
-                      placeholder="参会人姓名，用逗号或空格隔开（辅助会中发言人识别与指代）"
-                    />
-                  </div>
-
-                  {/* 讨论背景与提纲备忘：标签页式敏捷编辑器 */}
-                  <div className="setup-agenda-section">
-                    <div className="setup-agenda-header">
-                      <label>讨论背景与提纲备忘（可选）</label>
-                      <div className="setup-agenda-tabs" role="tablist">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={agendaTab === "agenda"}
-                          className={`setup-agenda-tab-btn ${agendaTab === "agenda" ? "active" : ""}`}
-                          onClick={() => setAgendaTab("agenda")}
-                        >
-                          <IconClipboard size={13} /> 议程与背景材料
-                          {brief.agenda?.trim() ? (
-                            <span
-                              className="tab-has-content-dot"
-                              title="已填写内容"
-                            />
-                          ) : null}
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={agendaTab === "purpose"}
-                          className={`setup-agenda-tab-btn ${agendaTab === "purpose" ? "active" : ""}`}
-                          onClick={() => setAgendaTab("purpose")}
-                        >
-                          <IconTarget size={13} /> 预期目标与结论
-                          {brief.purpose?.trim() ? (
-                            <span
-                              className="tab-has-content-dot"
-                              title="已填写内容"
-                            />
-                          ) : null}
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={agendaTab === "questions"}
-                          className={`setup-agenda-tab-btn ${agendaTab === "questions" ? "active" : ""}`}
-                          onClick={() => setAgendaTab("questions")}
-                        >
-                          <IconHelpCircle size={13} /> 需拍板关注问题
-                          {brief.questions?.trim() ? (
-                            <span
-                              className="tab-has-content-dot"
-                              title="已填写内容"
-                            />
-                          ) : null}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="setup-agenda-tab-panel">
-                      {agendaTab === "agenda" && (
-                        <textarea
-                          id="setup-agenda"
-                          className="setup-textarea agenda-tab-textarea"
-                          rows={4}
-                          value={brief.agenda}
-                          maxLength={3000}
-                          onChange={(e) =>
-                            setBrief({ ...brief, agenda: e.target.value })
-                          }
-                          placeholder="可粘贴会议议程、讨论提纲或背景材料，帮助 AI 精准分段与归纳..."
-                        />
-                      )}
-                      {agendaTab === "purpose" && (
-                        <textarea
-                          id="setup-purpose"
-                          className="setup-textarea agenda-tab-textarea"
-                          rows={4}
-                          value={brief.purpose}
-                          maxLength={1000}
-                          onChange={(e) =>
-                            setBrief({ ...brief, purpose: e.target.value })
-                          }
-                          placeholder="填写本场会议希望达成的核心目标、预期交付结论或拍板事项..."
-                        />
-                      )}
-                      {agendaTab === "questions" && (
-                        <textarea
-                          id="setup-questions"
-                          className="setup-textarea agenda-tab-textarea"
-                          rows={4}
-                          value={brief.questions}
-                          maxLength={2000}
-                          onChange={(e) =>
-                            setBrief({ ...brief, questions: e.target.value })
-                          }
-                          placeholder="列出会上需确认或解答的关键问题清单，AI 将在生成纪要时重点核对..."
-                        />
-                      )}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                /* 面试专属字段：在选择面试模式时展开 */
-                <div className="setup-interview-panel">
-                  <div className="setup-interview-banner">
-                    <IconBriefcase size={14} /> 招聘面试专属预设 ·
-                    系统将自动按面试官问题、候选人回答与能力维度整理纪要
-                  </div>
-                  <div className="setup-form-row">
-                    <div className="setup-field flex-1">
-                      <label htmlFor="setup-candidate">候选人姓名</label>
-                      <input
-                        id="setup-candidate"
-                        className="setup-input"
-                        value={brief.interview?.candidate || ""}
-                        maxLength={100}
-                        onChange={(e) =>
-                          setBrief({
-                            ...brief,
-                            interview: {
-                              role: "",
-                              round: "",
-                              interviewers: "",
-                              questions: "",
-                              job_description: "",
-                              focus: "",
-                              ...brief.interview,
-                              candidate: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="候选人姓名"
-                      />
-                    </div>
-                    <div className="setup-field flex-1">
-                      <label htmlFor="setup-job-role">应聘岗位</label>
-                      <input
-                        id="setup-job-role"
-                        className="setup-input"
-                        value={brief.interview?.role || ""}
-                        maxLength={100}
-                        onChange={(e) =>
-                          setBrief({
-                            ...brief,
-                            interview: {
-                              candidate: "",
-                              round: "",
-                              interviewers: "",
-                              questions: "",
-                              job_description: "",
-                              focus: "",
-                              ...brief.interview,
-                              role: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="如：资深前端工程师"
-                      />
-                    </div>
-                  </div>
-                  <div className="setup-field">
-                    <label htmlFor="setup-focus">本轮重点考察能力与要求</label>
-                    <textarea
-                      id="setup-focus"
-                      className="setup-textarea"
-                      rows={3}
-                      value={brief.interview?.focus || ""}
-                      maxLength={1000}
-                      onChange={(e) =>
+                    <IconPin size={14} /> 常规业务会议
+                  </button>
+                  <button
+                    type="button"
+                    className={`setup-mode-btn ${meetingMode === "interview" ? "active" : ""}`}
+                    onClick={() => {
+                      setMeetingMode("interview");
+                      if (!brief.interview) {
                         setBrief({
                           ...brief,
                           interview: {
@@ -640,48 +291,448 @@ export default function RecordingSetupView({
                             interviewers: "",
                             questions: "",
                             job_description: "",
+                            focus: "",
+                          },
+                        });
+                      }
+                    }}
+                  >
+                    <IconBriefcase size={14} /> 招聘面试考察
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 会议主题 */}
+            <div className="setup-field">
+              <label htmlFor="setup-title">
+                会议主题 <span className="setup-required-star">*</span>
+              </label>
+              <input
+                id="setup-title"
+                className="setup-title-input"
+                value={brief.title}
+                maxLength={200}
+                onChange={(e) => setBrief({ ...brief, title: e.target.value })}
+                placeholder="输入会议主题（如：2026 Q4 产品规划评审、业务架构方案交流...）"
+                autoFocus
+              />
+            </div>
+
+            {meetingMode === "general" ? (
+              <>
+                {/* 计划参会人 */}
+                <div className="setup-field">
+                  <label htmlFor="setup-participants">计划参会人（可选）</label>
+                  <input
+                    id="setup-participants"
+                    className="setup-input"
+                    value={brief.participants}
+                    maxLength={1000}
+                    onChange={(e) =>
+                      setBrief({ ...brief, participants: e.target.value })
+                    }
+                    placeholder="参会人姓名，用逗号或空格隔开（辅助会中发言人识别与指代）"
+                  />
+                </div>
+
+                {/* 讨论背景与提纲备忘：标签页式敏捷编辑器 */}
+                <div className="setup-agenda-section">
+                  <div className="setup-agenda-header">
+                    <label>讨论背景与提纲备忘（可选）</label>
+                    <div className="setup-agenda-tabs" role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={agendaTab === "agenda"}
+                        className={`setup-agenda-tab-btn ${agendaTab === "agenda" ? "active" : ""}`}
+                        onClick={() => setAgendaTab("agenda")}
+                      >
+                        <IconClipboard size={13} /> 议程与背景材料
+                        {brief.agenda?.trim() ? (
+                          <span
+                            className="tab-has-content-dot"
+                            title="已填写内容"
+                          />
+                        ) : null}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={agendaTab === "purpose"}
+                        className={`setup-agenda-tab-btn ${agendaTab === "purpose" ? "active" : ""}`}
+                        onClick={() => setAgendaTab("purpose")}
+                      >
+                        <IconTarget size={13} /> 预期目标与结论
+                        {brief.purpose?.trim() ? (
+                          <span
+                            className="tab-has-content-dot"
+                            title="已填写内容"
+                          />
+                        ) : null}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={agendaTab === "questions"}
+                        className={`setup-agenda-tab-btn ${agendaTab === "questions" ? "active" : ""}`}
+                        onClick={() => setAgendaTab("questions")}
+                      >
+                        <IconHelpCircle size={13} /> 需拍板关注问题
+                        {brief.questions?.trim() ? (
+                          <span
+                            className="tab-has-content-dot"
+                            title="已填写内容"
+                          />
+                        ) : null}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="setup-agenda-tab-panel">
+                    {agendaTab === "agenda" && (
+                      <textarea
+                        id="setup-agenda"
+                        className="setup-textarea agenda-tab-textarea"
+                        rows={4}
+                        value={brief.agenda}
+                        maxLength={3000}
+                        onChange={(e) =>
+                          setBrief({ ...brief, agenda: e.target.value })
+                        }
+                        placeholder="可粘贴会议议程、讨论提纲或背景材料，帮助 AI 精准分段与归纳..."
+                      />
+                    )}
+                    {agendaTab === "purpose" && (
+                      <textarea
+                        id="setup-purpose"
+                        className="setup-textarea agenda-tab-textarea"
+                        rows={4}
+                        value={brief.purpose}
+                        maxLength={1000}
+                        onChange={(e) =>
+                          setBrief({ ...brief, purpose: e.target.value })
+                        }
+                        placeholder="填写本场会议希望达成的核心目标、预期交付结论或拍板事项..."
+                      />
+                    )}
+                    {agendaTab === "questions" && (
+                      <textarea
+                        id="setup-questions"
+                        className="setup-textarea agenda-tab-textarea"
+                        rows={4}
+                        value={brief.questions}
+                        maxLength={2000}
+                        onChange={(e) =>
+                          setBrief({ ...brief, questions: e.target.value })
+                        }
+                        placeholder="列出会上需确认或解答的关键问题清单，AI 将在生成纪要时重点核对..."
+                      />
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : (
+              /* 面试专属字段：在选择面试模式时展开 */
+              <div className="setup-interview-panel">
+                <div className="setup-interview-banner">
+                  <IconBriefcase size={14} /> 招聘面试专属预设 ·
+                  系统将自动按面试官问题、候选人回答与能力维度整理纪要
+                </div>
+                <div className="setup-form-row">
+                  <div className="setup-field flex-1">
+                    <label htmlFor="setup-candidate">候选人姓名</label>
+                    <input
+                      id="setup-candidate"
+                      className="setup-input"
+                      value={brief.interview?.candidate || ""}
+                      maxLength={100}
+                      onChange={(e) =>
+                        setBrief({
+                          ...brief,
+                          interview: {
+                            role: "",
+                            round: "",
+                            interviewers: "",
+                            questions: "",
+                            job_description: "",
+                            focus: "",
                             ...brief.interview,
-                            focus: e.target.value,
+                            candidate: e.target.value,
                           },
                         })
                       }
-                      placeholder="如：技术深度、项目架构设计能力、实际业务产出及跨团队协作..."
+                      placeholder="候选人姓名"
                     />
+                  </div>
+                  <div className="setup-field flex-1">
+                    <label htmlFor="setup-job-role">应聘岗位</label>
+                    <input
+                      id="setup-job-role"
+                      className="setup-input"
+                      value={brief.interview?.role || ""}
+                      maxLength={100}
+                      onChange={(e) =>
+                        setBrief({
+                          ...brief,
+                          interview: {
+                            candidate: "",
+                            round: "",
+                            interviewers: "",
+                            questions: "",
+                            job_description: "",
+                            focus: "",
+                            ...brief.interview,
+                            role: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="如：资深前端工程师"
+                    />
+                  </div>
+                </div>
+                <div className="setup-field">
+                  <label htmlFor="setup-focus">本轮重点考察能力与要求</label>
+                  <textarea
+                    id="setup-focus"
+                    className="setup-textarea"
+                    rows={3}
+                    value={brief.interview?.focus || ""}
+                    maxLength={1000}
+                    onChange={(e) =>
+                      setBrief({
+                        ...brief,
+                        interview: {
+                          candidate: "",
+                          role: "",
+                          round: "",
+                          interviewers: "",
+                          questions: "",
+                          job_description: "",
+                          ...brief.interview,
+                          focus: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="如：技术深度、项目架构设计能力、实际业务产出及跨团队协作..."
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 关联上一场会议 */}
+            <div className="setup-field setup-prev-meeting-field">
+              <label htmlFor="setup-prev-meeting">
+                <IconLink size={13} /> 关联上下文（可选）
+              </label>
+              <select
+                id="setup-prev-meeting"
+                className="setup-select"
+                value={brief.previous_meeting_id || ""}
+                onChange={(e) =>
+                  setBrief({
+                    ...brief,
+                    previous_meeting_id: e.target.value || null,
+                  })
+                }
+              >
+                <option value="">不关联（独立新会议）</option>
+                {meetings.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.title} ({m.created.slice(0, 10)})
+                  </option>
+                ))}
+              </select>
+              <small className="setup-hint">
+                关联后将自动带入上一场会议的待办事项与未决问题，建立上下文闭环。
+              </small>
+            </div>
+          </div>
+
+          {/* 右翼：采集控制舱与交付策略 */}
+          <div className="setup-sidebar-card">
+            {/* 卡片 1: 会议场景与收音音源 (2x2 紧凑矩阵 + 实时拟真电平) */}
+            <div className="setup-card">
+              <div className="setup-card-header">
+                <div className="setup-card-title-row">
+                  <span className="setup-card-icon">
+                    <IconMic size={16} />
+                  </span>
+                  <div>
+                    <h3>录音音源与即时试音</h3>
+                    <p>选择参会形式，可按当前音源试录并回听。</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2x2 紧凑收音卡片矩阵 */}
+              <div
+                className="setup-source-grid"
+                role="radiogroup"
+                aria-label="收音方案"
+              >
+                <button
+                  type="button"
+                  className={`setup-source-card ${captureSource === "macos-both" ? "selected" : ""}`}
+                  disabled={!nativeCapability?.available}
+                  onClick={() => setCaptureSource("macos-both")}
+                >
+                  <div className="setup-source-card-top">
+                    <span className="setup-source-icon">
+                      <IconHeadphones size={15} />
+                    </span>
+                    <strong>混合会议</strong>
+                    {captureSource === "macos-both" && (
+                      <span className="source-check-badge">✓</span>
+                    )}
+                  </div>
+                  <span className="setup-source-desc">电脑声音 ＋ 麦克风</span>
+                  <small className="setup-source-sub">
+                    腾讯会议 / 飞书 / Zoom
+                  </small>
+                </button>
+
+                <button
+                  type="button"
+                  className={`setup-source-card ${captureSource === "macos-microphone" ? "selected" : ""}`}
+                  disabled={
+                    !nativeCapability?.available ||
+                    !nativeCapability.microphone_only_supported
+                  }
+                  onClick={() => setCaptureSource("macos-microphone")}
+                >
+                  <div className="setup-source-card-top">
+                    <span className="setup-source-icon">
+                      <IconMic size={15} />
+                    </span>
+                    <strong>现场会议</strong>
+                    {captureSource === "macos-microphone" && (
+                      <span className="source-check-badge">✓</span>
+                    )}
+                  </div>
+                  <span className="setup-source-desc">仅麦克风输入</span>
+                  <small className="setup-source-sub">线下会议室现场交流</small>
+                </button>
+
+                <button
+                  type="button"
+                  className={`setup-source-card ${captureSource === "macos-system" ? "selected" : ""}`}
+                  disabled={!nativeCapability?.available}
+                  onClick={() => setCaptureSource("macos-system")}
+                >
+                  <div className="setup-source-card-top">
+                    <span className="setup-source-icon">
+                      <IconLaptop size={15} />
+                    </span>
+                    <strong>线上旁听</strong>
+                    {captureSource === "macos-system" && (
+                      <span className="source-check-badge">✓</span>
+                    )}
+                  </div>
+                  <span className="setup-source-desc">仅电脑声音</span>
+                  <small className="setup-source-sub">
+                    线上培训 / 直播 / 讲座
+                  </small>
+                </button>
+
+                {browserCaptureAllowed() ? (
+                  <button
+                    type="button"
+                    className={`setup-source-card ${captureSource === "browser" ? "selected" : ""}`}
+                    onClick={() => setCaptureSource("browser")}
+                  >
+                    <div className="setup-source-card-top">
+                      <span className="setup-source-icon">
+                        <IconGlobe size={15} />
+                      </span>
+                      <strong>浏览器麦克风</strong>
+                      {captureSource === "browser" && (
+                        <span className="source-check-badge">✓</span>
+                      )}
+                    </div>
+                    <span className="setup-source-desc">免插件采集</span>
+                    <small className="setup-source-sub">Web API 兼容模式</small>
+                  </button>
+                ) : (
+                  <div className="setup-source-card disabled-placeholder">
+                    <div className="setup-source-card-top">
+                      <span className="setup-source-icon">
+                        <IconLock size={15} />
+                      </span>
+                      <strong>系统收音就绪</strong>
+                    </div>
+                    <span className="setup-source-desc">
+                      原生高保真离线采集
+                    </span>
+                    <small className="setup-source-sub">低延迟 · 纯本地</small>
+                  </div>
+                )}
+              </div>
+
+              {/* 双轨高级处理选项（仅在混合会议时展开，Apple 风格分段控制） */}
+              {captureSource === "macos-both" && (
+                <div className="setup-echo-control-bar">
+                  <div className="echo-bar-label">
+                    <span className="echo-icon">
+                      <IconSliders size={15} />
+                    </span>
+                    <div className="echo-label-group">
+                      <strong>双轨回声消除</strong>
+                      <small>佩戴耳机推荐标准处理；外放扬声器推荐 AEC3</small>
+                    </div>
+                  </div>
+                  <div
+                    className="echo-segmented-pills"
+                    role="radiogroup"
+                    aria-label="双轨回声消除模式"
+                  >
+                    <button
+                      type="button"
+                      className={`echo-pill-btn ${echoMode === "standard" ? "active" : ""}`}
+                      disabled={requesting || testingAudio}
+                      onClick={() => setEchoMode("standard")}
+                    >
+                      标准处理
+                    </button>
+                    <button
+                      type="button"
+                      className={`echo-pill-btn ${echoMode === "aec3" ? "active" : ""}`}
+                      disabled={requesting || testingAudio}
+                      onClick={() => setEchoMode("aec3")}
+                    >
+                      WebRTC AEC3
+                      <span className="pill-badge">实验</span>
+                    </button>
                   </div>
                 </div>
               )}
 
-              {/* 关联上一场会议 */}
-              <div className="setup-field setup-prev-meeting-field">
-                <label htmlFor="setup-prev-meeting">
-                  <IconLink size={13} /> 关联上下文（可选）
-                </label>
-                <select
-                  id="setup-prev-meeting"
-                  className="setup-select"
-                  value={brief.previous_meeting_id || ""}
-                  onChange={(e) =>
-                    setBrief({
-                      ...brief,
-                      previous_meeting_id: e.target.value || null,
-                    })
-                  }
-                >
-                  <option value="">不关联（独立新会议）</option>
-                  {meetings.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.title} ({m.created.slice(0, 10)})
-                    </option>
-                  ))}
-                </select>
-                <small className="setup-hint">
-                  关联后将自动带入上一场会议的待办事项与未决问题，建立上下文闭环。
-                </small>
-              </div>
-            </details>
+              {/* 专业拟真音源试录与电平监听台 */}
+              <AudioCheck
+                key={captureSource}
+                source={captureSource}
+                engine={draftEngine}
+                engineReady={
+                  !!engines.find((engine) => engine.id === draftEngine)?.ready
+                }
+                onActiveChange={setTestingAudio}
+              />
+            </div>
 
-            <details className="setup-card setup-optional">
-              <summary>本场识别与会后整理</summary>
+            {/* 卡片 2: 语言、识别引擎与会后交付 */}
+            <div className="setup-card">
+              <div className="setup-card-header">
+                <div className="setup-card-title-row">
+                  <span className="setup-card-icon">
+                    <IconCpu size={16} />
+                  </span>
+                  <div>
+                    <h3>识别引擎与交付策略</h3>
+                    <p>配置识别引擎、个人专有词库与会后整理规则。</p>
+                  </div>
+                </div>
+              </div>
+
               {/* 语言与引擎并排 */}
               <div className="setup-form-row">
                 <div className="setup-field flex-1">
@@ -817,7 +868,7 @@ export default function RecordingSetupView({
                   </select>
                 </div>
               </div>
-            </details>
+            </div>
           </div>
         </div>
       </div>

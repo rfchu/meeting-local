@@ -236,13 +236,13 @@ final class HostAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     @objc private func showCompanion() {
         guard !loaded.problem else { return }
         if companion == nil { companion = CompanionController(configuration: configuration, client: client) }
-        companion?.returnToRecording = { [weak self] id, segment in self?.openVerifiedWorkspace(recording: id, segment: segment) }
+        companion?.returnToRecording = { [weak self] id in self?.openVerifiedWorkspace(recording: id) }
         companion?.show()
     }
     @objc private func toggleCompanion() {
         guard !loaded.problem else { return }
         if companion == nil { companion = CompanionController(configuration: configuration, client: client) }
-        companion?.returnToRecording = { [weak self] id, segment in self?.openVerifiedWorkspace(recording: id, segment: segment) }
+        companion?.returnToRecording = { [weak self] id in self?.openVerifiedWorkspace(recording: id) }
         companion?.toggle()
     }
     private func setupHotkey() {
@@ -298,7 +298,7 @@ final class HostAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         openVerifiedWorkspace(recording: nil, findCurrent: configuration.portableRuntime != nil)
     }
 
-    private func openVerifiedWorkspace(recording: String?, segment: String? = nil, findCurrent: Bool = false) {
+    private func openVerifiedWorkspace(recording: String?, findCurrent: Bool = false) {
         guard (recording != nil || state.canOpen), !loaded.problem, !starting, !opening, settings?.isPresented != true else { return }
         opening = true; probing = true; let token = generation.next(); render()
         client.probe(configuration) { [weak self] result in
@@ -320,22 +320,22 @@ final class HostAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
                         }
                     }
                 } else {
-                    self.presentWorkspace(recording: recording, segment: segment)
+                    self.presentWorkspace(recording: recording)
                 }
             }
         }
     }
 
-    private func presentWorkspace(recording: String?, segment: String? = nil) {
+    private func presentWorkspace(recording: String?) {
         opening = false; probing = false; render()
         if let existing = workspace {
             existing.updateConnection(true)
-            if let recording { existing.showRecording(recording, segment: segment) }
+            if let recording { existing.showRecording(recording) }
             existing.show()
         } else {
             let controller = WorkspaceController(configuration: configuration)
             workspace = controller
-            if let recording { controller.showRecording(recording, segment: segment) }
+            if let recording { controller.showRecording(recording) }
             controller.prepareAndLoad()
         }
     }

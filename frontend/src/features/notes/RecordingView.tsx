@@ -2,8 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 import { useEffect, useState } from "react";
 import { browserCaptureAllowed } from "../../preferences/nativeHost";
-import { parseShellHash } from "../../shell/shellState";
-import { draftSourceId, toggleOverviewFocus } from "../overview/notes";
+import { toggleOverviewFocus } from "../overview/notes";
 import LiveOverviewPanel from "../overview/LiveOverviewPanel";
 import RecordingReadiness from "../onboarding/RecordingReadiness";
 import TermDialog from "../terminology/TermDialog";
@@ -24,9 +23,6 @@ export default function RecordingView({
   acceptReadiness,
   accruedRef,
   addNote,
-  expandNote,
-  expandingNote,
-  noteFeedback,
   attachRunning,
   autoProcess,
   awakeStatus,
@@ -91,6 +87,8 @@ export default function RecordingView({
   nativeCapability,
   nativeUnavailable,
   noteLabels,
+  noteOptionsOpen,
+  noteOptionsRef,
   noteScope,
   noteText,
   noteType,
@@ -121,6 +119,7 @@ export default function RecordingView({
   setAutoProcess,
   setBrief,
   setCaptureSource,
+  setEchoMode,
   setCompletionMode,
   setContextEnabled,
   setCorrectionEnabled,
@@ -132,6 +131,7 @@ export default function RecordingView({
   setJumpDraft,
   setKeepAwake,
   setMobilePane,
+  setNoteOptionsOpen,
   setNoteScope,
   setNoteText,
   setNoteType,
@@ -159,7 +159,7 @@ export default function RecordingView({
   const timelineNotes = useQuery({
     queryKey: ["copilot-notes", correctionSessionId],
     queryFn: () => api.shorthandNotes(correctionSessionId!),
-    enabled: !!correctionSessionId && (state !== "finished" || historyOpen),
+    enabled: !!correctionSessionId && state !== "finished",
     refetchInterval: 4000,
     retry: false,
   });
@@ -174,34 +174,6 @@ export default function RecordingView({
   useEffect(() => {
     if (mobilePane === "overview") setSeenOverview(overviewVersion);
   }, [mobilePane, overviewVersion]);
-  useEffect(() => {
-    if (!recording || !correctionSessionId) return;
-    const locate = () => {
-      const { companionId, segmentId } = parseShellHash(window.location.hash);
-      if (
-        companionId !== correctionSessionId ||
-        !segmentId ||
-        !displayDrafts.some((part) => draftSourceId(part) === segmentId)
-      )
-        return;
-      setMobilePane("transcript");
-      setJumpDraft({ id: segmentId, nonce: Date.now() });
-      window.history.replaceState(
-        window.history.state,
-        "",
-        window.location.pathname + window.location.search,
-      );
-    };
-    locate();
-    window.addEventListener("hashchange", locate);
-    return () => window.removeEventListener("hashchange", locate);
-  }, [
-    correctionSessionId,
-    displayDrafts,
-    recording,
-    setJumpDraft,
-    setMobilePane,
-  ]);
   const tracks = [
     ...(captureSource !== "browser" && captureSource !== "macos-microphone"
       ? [{ label: "电脑声音", levels: systemLevels, color: "#3968e8" }]
@@ -248,7 +220,7 @@ export default function RecordingView({
       <section
         id="recordingWorkbench"
         className="shell-page recording-setup-host"
-        aria-label="会前准备"
+        aria-label="会前准备与就绪舱"
       >
         {termsOpen && (
           <TermDialog
@@ -291,6 +263,7 @@ export default function RecordingView({
             }
             closeWithPreparation();
           }}
+          setEchoMode={setEchoMode}
           echoMode={echoMode}
           environment={environment}
           minutesModel={minutesModel}
@@ -538,6 +511,13 @@ export default function RecordingView({
                   overviewVersion > seenOverview &&
                   " · 有更新"}
               </button>
+              <button
+                className="workbench-notes-tab"
+                aria-pressed={mobilePane === "notes"}
+                onClick={() => setMobilePane("notes")}
+              >
+                我的简记{notes.length ? ` · ${notes.length}` : ""}
+              </button>
               {recording && notesCollapsed && (
                 <button
                   className="workbench-restore-notes"
@@ -620,6 +600,7 @@ export default function RecordingView({
                   <LiveCopilot
                     key={correctionSessionId}
                     recordingId={correctionSessionId}
+                    elapsed={currentSeconds()}
                   />
                 )}
               </section>
@@ -644,7 +625,7 @@ export default function RecordingView({
                 <header>
                   <h3>我的简记</h3>
                   <span>
-                    {notes.length + (timelineNotes.data?.length || 0)} 条
+                    {notes.length ? `${notes.length} 条` : "记录此刻的关注"}
                   </span>
                   {recording && (
                     <button
@@ -655,28 +636,120 @@ export default function RecordingView({
                     </button>
                   )}
                 </header>
-                <div
-                  className={`live-note-list${!notes.length && !timelineNotes.data?.length ? " empty" : ""}`}
-                >
-                  {!notes.length && !timelineNotes.data?.length && (
-                    <p>暂无简记</p>
+                <div className="live-note-form">
+                  <textarea
+                    aria-label="会议简记"
+                    placeholder={
+                      recording
+                        ? "写下想法、问题或待办"
+                        : "开始录音后可记下重点"
+                    }
+                    value={noteText}
+                    disabled={!recording}
+                    onChange={(event) => setNoteText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        (event.metaKey || event.ctrlKey) &&
+                        event.key === "Enter"
+                      )
+                        addNote();
+                    }}
+                  />
+                  <button
+                    disabled={!recording || !noteText.trim()}
+                    onClick={addNote}
+                  >
+                    保存简记
+                  </button>
+                </div>
+                <div className="note-capture-actions">
+                  <div className="attention-quick-actions">
+                    {(
+                      [
+                        ["highlight", "标重点"],
+                        ["question", "记问题"],
+                        ["action", "记待办"],
+                        ["note", "随手记"],
+                      ] as const
+                    ).map(([type, label]) => (
+                      <button
+                        key={type}
+                        disabled={!recording}
+                        onClick={() => {
+                          if (noteText.trim()) {
+                            setNotes((old) => [
+                              ...old,
+                              {
+                                captured_at: Math.max(0, currentSeconds()),
+                                note_type: type,
+                                raw_text: noteText.trim(),
+                                note_scope: "personal",
+                              },
+                            ]);
+                            setNoteText("");
+                          } else markNow(type);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="note-purpose-hint">
+                  随手记下关键词，系统会关联此刻的录音。
+                </p>
+                <div className="live-note-options" ref={noteOptionsRef}>
+                  <button
+                    className="note-options-trigger"
+                    disabled={!recording}
+                    aria-expanded={noteOptionsOpen}
+                    onClick={() => setNoteOptionsOpen(!noteOptionsOpen)}
+                  >
+                    {noteLabels[noteType]} ·{" "}
+                    {noteScope === "personal" ? "个人备注" : "会议内容"}{" "}
+                    <span>调整用途</span>
+                  </button>
+                  {noteOptionsOpen && (
+                    <div
+                      className="note-options-popover"
+                      role="group"
+                      aria-label="简记标签与用途"
+                    >
+                      <select
+                        aria-label="记录用途"
+                        value={noteScope}
+                        onChange={(e) =>
+                          setNoteScope(e.target.value as typeof noteScope)
+                        }
+                        disabled={!recording}
+                      >
+                        <option value="personal">个人备注</option>
+                        <option value="meeting">会议内容（待核对）</option>
+                      </select>
+                      <select
+                        aria-label="简记类型"
+                        value={noteType}
+                        disabled={!recording}
+                        onChange={(event) =>
+                          setNoteType(event.target.value as MeetingNoteType)
+                        }
+                      >
+                        {Object.entries(noteLabels).map(([value, label]) => (
+                          <option value={value} key={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                      <button onClick={() => setNoteOptionsOpen(false)}>
+                        完成
+                      </button>
+                    </div>
                   )}
-                  {timelineNotes.data?.map((note) => (
-                    <article key={note.id}>
-                      <b>{clock(note.captured_at)}</b>
-                      <span>{noteLabels[note.note_type]}</span>
-                      <p>{note.raw_text}</p>
-                      {note.synthesized_text && (
-                        <small>{note.synthesized_text}</small>
-                      )}
-                      {note.status === "synthesizing" && (
-                        <small>等待扩写</small>
-                      )}
-                      {note.status === "failed" && (
-                        <small>扩写未完成，原文已保存</small>
-                      )}
-                    </article>
-                  ))}
+                </div>
+                <div
+                  className={`live-note-list${!notes.length ? " empty" : ""}`}
+                >
+                  {!notes.length && <p>⌘ / Ctrl + Enter 保存简记</p>}
                   {notes.map((note, index) => (
                     <article key={`${note.captured_at}-${index}`}>
                       <button
@@ -733,86 +806,6 @@ export default function RecordingView({
       </div>
       {recording && (
         <footer className="workbench-footer">
-          <form
-            className="workbench-note-composer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addNote();
-            }}
-          >
-            <div className="workbench-note-input">
-              <textarea
-                aria-label="会议简记"
-                placeholder="记录此刻的重点"
-                rows={1}
-                value={noteText}
-                readOnly={expandingNote}
-                onChange={(event) => setNoteText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key !== "Enter" ||
-                    event.nativeEvent.isComposing ||
-                    event.shiftKey
-                  )
-                    return;
-                  event.preventDefault();
-                  if ((event.metaKey || event.ctrlKey) && correctionSessionId)
-                    void expandNote();
-                  else addNote();
-                }}
-              />
-              <button
-                type="submit"
-                disabled={!noteText.trim() || expandingNote}
-              >
-                保存简记
-              </button>
-              <details className="workbench-note-options">
-                <summary>简记选项</summary>
-                <div>
-                  <label>
-                    类型
-                    <select
-                      value={noteType}
-                      disabled={expandingNote}
-                      onChange={(event) =>
-                        setNoteType(event.target.value as MeetingNoteType)
-                      }
-                    >
-                      {Object.entries(noteLabels).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    用途
-                    <select
-                      value={noteScope}
-                      disabled={expandingNote}
-                      onChange={(event) =>
-                        setNoteScope(event.target.value as typeof noteScope)
-                      }
-                    >
-                      <option value="personal">个人备注</option>
-                      <option value="meeting">会议内容（待核对）</option>
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    disabled={
-                      !correctionSessionId || !noteText.trim() || expandingNote
-                    }
-                    onClick={() => void expandNote()}
-                  >
-                    保存并扩写
-                  </button>
-                </div>
-              </details>
-            </div>
-            <small role="status">{noteFeedback}</small>
-          </form>
           <div ref={setSubtitleTarget} />
           <div className="workbench-status" aria-label="录音状态">
             {tracks.map((track) => (

@@ -94,7 +94,6 @@ export function projectInterview(doc: MeetingMinutes): MeetingMinutes {
 }
 export default function InterviewMinutesBody({
   document: doc,
-  editing = true,
   segments,
   translations,
   onChange,
@@ -102,7 +101,6 @@ export default function InterviewMinutesBody({
   onPreparation,
 }: {
   document: MeetingMinutes;
-  editing?: boolean;
   segments: Segment[];
   translations?: Record<string, string>;
   onChange: (d: MeetingMinutes) => void;
@@ -242,17 +240,15 @@ export default function InterviewMinutesBody({
             })}
           </blockquote>
         ))}
-        {editing && (
-          <button
-            onClick={() =>
-              setSourcePicker(sourcePicker === picker ? null : picker)
-            }
-            aria-expanded={sourcePicker === picker}
-          >
-            更换{label}
-          </button>
-        )}
-        {editing && sourcePicker === picker && (
+        <button
+          onClick={() =>
+            setSourcePicker(sourcePicker === picker ? null : picker)
+          }
+          aria-expanded={sourcePicker === picker}
+        >
+          更换{label}
+        </button>
+        {sourcePicker === picker && (
           <label>
             从文字稿选择
             <select
@@ -345,124 +341,88 @@ export default function InterviewMinutesBody({
                 {entry.section === "qa" && (
                   <label>
                     问题
-                    {editing ? (
-                      <textarea
-                        maxLength={1000}
-                        value={entry.question || ""}
-                        onChange={(event) =>
-                          updatePending(index, {
-                            ...entry,
-                            question: event.target.value,
-                          })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {entry.question || "" || "—"}
-                      </p>
-                    )}
+                    <textarea
+                      maxLength={1000}
+                      value={entry.question || ""}
+                      onChange={(event) =>
+                        updatePending(index, {
+                          ...entry,
+                          question: event.target.value,
+                        })
+                      }
+                    />
                   </label>
                 )}
                 <label>
                   待核对内容
-                  {editing ? (
-                    <textarea
-                      maxLength={2000}
-                      value={entry.content}
-                      onChange={(event) =>
-                        updatePending(index, {
-                          ...entry,
-                          content: event.target.value,
-                        })
-                      }
-                    />
-                  ) : (
-                    <p className="minutes-reading-text">
-                      {entry.content || "—"}
-                    </p>
-                  )}
+                  <textarea
+                    maxLength={2000}
+                    value={entry.content}
+                    onChange={(event) =>
+                      updatePending(index, {
+                        ...entry,
+                        content: event.target.value,
+                      })
+                    }
+                  />
                 </label>
                 {entry.reason && (
                   <label>
                     依据说明
-                    {editing ? (
-                      <textarea
-                        maxLength={1000}
-                        value={entry.reason}
-                        onChange={(event) =>
-                          updatePending(index, {
-                            ...entry,
-                            reason: event.target.value,
-                          })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {entry.reason || "—"}
-                      </p>
-                    )}
+                    <textarea
+                      maxLength={1000}
+                      value={entry.reason}
+                      onChange={(event) =>
+                        updatePending(index, {
+                          ...entry,
+                          reason: event.target.value,
+                        })
+                      }
+                    />
                   </label>
                 )}
                 {entry.followup && (
                   <label>
                     建议追问
-                    {editing ? (
-                      <textarea
-                        maxLength={1000}
-                        value={entry.followup}
-                        onChange={(event) =>
-                          updatePending(index, {
-                            ...entry,
-                            followup: event.target.value,
-                          })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {entry.followup || "—"}
-                      </p>
-                    )}
+                    <textarea
+                      maxLength={1000}
+                      value={entry.followup}
+                      onChange={(event) =>
+                        updatePending(index, {
+                          ...entry,
+                          followup: event.target.value,
+                        })
+                      }
+                    />
                   </label>
                 )}
                 {entry.section === "followups" && (
                   <>
                     <label>
                       负责人
-                      {editing ? (
-                        <input
-                          maxLength={200}
-                          value={entry.owner || ""}
-                          onChange={(event) =>
-                            updatePending(index, {
-                              ...entry,
-                              owner: event.target.value || null,
-                            })
-                          }
-                        />
-                      ) : (
-                        <p className="minutes-reading-text">
-                          {entry.owner || "" || "—"}
-                        </p>
-                      )}
+                      <input
+                        maxLength={200}
+                        value={entry.owner || ""}
+                        onChange={(event) =>
+                          updatePending(index, {
+                            ...entry,
+                            owner: event.target.value || null,
+                          })
+                        }
+                      />
                     </label>
                     <label>
                       期限
-                      {editing ? (
-                        <input
-                          maxLength={200}
-                          value={entry.due_date || ""}
-                          onChange={(event) =>
-                            updatePending(index, {
-                              ...entry,
-                              due_date: event.target.value || null,
-                            })
-                          }
-                        />
-                      ) : (
-                        <p className="minutes-reading-text">
-                          {entry.due_date || "" || "—"}
-                        </p>
-                      )}
+                      <input
+                        maxLength={200}
+                        value={entry.due_date || ""}
+                        onChange={(event) =>
+                          updatePending(index, {
+                            ...entry,
+                            due_date: event.target.value || null,
+                          })
+                        }
+                      />
                     </label>
                   </>
                 )}
@@ -481,23 +441,19 @@ export default function InterviewMinutesBody({
                   entry.section === "qa" ? "回答候选原文" : "候选原文",
                   answerRole,
                 )}
-                {editing && (
-                  <>
-                    <button
-                      disabled={
-                        !entry.content.trim() ||
-                        !canAdopt(entry.evidence, answerRole) ||
-                        (entry.section === "qa" &&
-                          (!entry.question?.trim() ||
-                            !canAdopt(entry.question_evidence, "interviewer")))
-                      }
-                      onClick={() => adoptPending(index, entry)}
-                    >
-                      确认采用
-                    </button>
-                    <button onClick={() => updatePending(index)}>忽略</button>
-                  </>
-                )}
+                <button
+                  disabled={
+                    !entry.content.trim() ||
+                    !canAdopt(entry.evidence, answerRole) ||
+                    (entry.section === "qa" &&
+                      (!entry.question?.trim() ||
+                        !canAdopt(entry.question_evidence, "interviewer")))
+                  }
+                  onClick={() => adoptPending(index, entry)}
+                >
+                  确认采用
+                </button>
+                <button onClick={() => updatePending(index)}>忽略</button>
               </article>
             );
           })}
@@ -518,20 +474,14 @@ export default function InterviewMinutesBody({
               {"question" in item && (
                 <label>
                   面试问题
-                  {editing ? (
-                    <input
-                      aria-label={`面试问题 ${index + 1}`}
-                      value={item.question}
-                      maxLength={1000}
-                      onChange={(e) =>
-                        patch(key, index, { question: e.target.value })
-                      }
-                    />
-                  ) : (
-                    <p className="minutes-reading-text">
-                      {item.question || "—"}
-                    </p>
-                  )}
+                  <input
+                    aria-label={`面试问题 ${index + 1}`}
+                    value={item.question}
+                    maxLength={1000}
+                    onChange={(e) =>
+                      patch(key, index, { question: e.target.value })
+                    }
+                  />
                 </label>
               )}
               {"coverage" in item && (
@@ -546,87 +496,61 @@ export default function InterviewMinutesBody({
                   : key === "concerns"
                     ? "AI 关注点（待人工核对）"
                     : "内容"}
-                {editing ? (
-                  <textarea
-                    aria-label={`${title} ${index + 1}`}
-                    value={item.content}
-                    rows={3}
-                    maxLength={2000}
-                    onChange={(e) =>
-                      patch(key, index, { content: e.target.value })
-                    }
-                  />
-                ) : (
-                  <p className="minutes-reading-text">{item.content || "—"}</p>
-                )}
+                <textarea
+                  aria-label={`${title} ${index + 1}`}
+                  value={item.content}
+                  rows={3}
+                  maxLength={2000}
+                  onChange={(e) =>
+                    patch(key, index, { content: e.target.value })
+                  }
+                />
               </label>
               {"reason" in item && (
                 <>
                   <label>
                     依据说明
-                    {editing ? (
-                      <textarea
-                        rows={2}
-                        maxLength={1000}
-                        value={item.reason}
-                        onChange={(e) =>
-                          patch(key, index, { reason: e.target.value })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {item.reason || "—"}
-                      </p>
-                    )}
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={item.reason}
+                      onChange={(e) =>
+                        patch(key, index, { reason: e.target.value })
+                      }
+                    />
                   </label>
                   <label>
                     建议追问
-                    {editing ? (
-                      <textarea
-                        rows={2}
-                        maxLength={1000}
-                        value={item.followup}
-                        onChange={(e) =>
-                          patch(key, index, { followup: e.target.value })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {item.followup || "—"}
-                      </p>
-                    )}
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={item.followup}
+                      onChange={(e) =>
+                        patch(key, index, { followup: e.target.value })
+                      }
+                    />
                   </label>
                   <label>
                     人工处理
-                    {editing ? (
-                      <select
-                        aria-label={`关注点 ${index + 1} 人工处理`}
-                        value={
-                          doc.interview_reviews?.[String(index)] || "pending"
-                        }
-                        onChange={(e) => {
-                          const reviews = { ...doc.interview_reviews };
-                          if (e.target.value === "pending")
-                            delete reviews[String(index)];
-                          else
-                            reviews[String(index)] = e.target.value as
-                              "kept" | "ignored";
-                          change({ ...doc, interview_reviews: reviews });
-                        }}
-                      >
-                        <option value="pending">待核对 · 不导出</option>
-                        <option value="kept">保留 · 纳入导出</option>
-                        <option value="ignored">忽略 · 不导出</option>
-                      </select>
-                    ) : (
-                      <span>
-                        {doc.interview_reviews?.[String(index)] === "kept"
-                          ? "已保留"
-                          : doc.interview_reviews?.[String(index)] === "ignored"
-                            ? "已忽略"
-                            : "待核对"}
-                      </span>
-                    )}
+                    <select
+                      aria-label={`关注点 ${index + 1} 人工处理`}
+                      value={
+                        doc.interview_reviews?.[String(index)] || "pending"
+                      }
+                      onChange={(e) => {
+                        const reviews = { ...doc.interview_reviews };
+                        if (e.target.value === "pending")
+                          delete reviews[String(index)];
+                        else
+                          reviews[String(index)] = e.target.value as
+                            "kept" | "ignored";
+                        change({ ...doc, interview_reviews: reviews });
+                      }}
+                    >
+                      <option value="pending">待核对 · 不导出</option>
+                      <option value="kept">保留 · 纳入导出</option>
+                      <option value="ignored">忽略 · 不导出</option>
+                    </select>
                   </label>
                 </>
               )}
@@ -634,37 +558,23 @@ export default function InterviewMinutesBody({
                 <div className="note-compose-options">
                   <label>
                     负责人
-                    {editing ? (
-                      <input
-                        value={item.owner || ""}
-                        maxLength={200}
-                        onChange={(e) =>
-                          patch(key, index, { owner: e.target.value || null })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {item.owner || "" || "—"}
-                      </p>
-                    )}
+                    <input
+                      value={item.owner || ""}
+                      maxLength={200}
+                      onChange={(e) =>
+                        patch(key, index, { owner: e.target.value || null })
+                      }
+                    />
                   </label>
                   <label>
                     期限
-                    {editing ? (
-                      <input
-                        value={item.due_date || ""}
-                        maxLength={200}
-                        onChange={(e) =>
-                          patch(key, index, {
-                            due_date: e.target.value || null,
-                          })
-                        }
-                      />
-                    ) : (
-                      <p className="minutes-reading-text">
-                        {item.due_date || "" || "—"}
-                      </p>
-                    )}
+                    <input
+                      value={item.due_date || ""}
+                      maxLength={200}
+                      onChange={(e) =>
+                        patch(key, index, { due_date: e.target.value || null })
+                      }
+                    />
                   </label>
                 </div>
               )}
@@ -736,34 +646,26 @@ export default function InterviewMinutesBody({
       ))}
       <section className="minutes-section">
         <h3>面试官评价（人工填写）</h3>
-        {editing ? (
-          <textarea
-            aria-label="面试官评价"
-            rows={4}
-            maxLength={1800}
-            placeholder="填写基于岗位要求的专业判断，AI 不代填。"
-            value={doc.interviewer_evaluation || ""}
-            onChange={(e) =>
-              change({ ...doc, interviewer_evaluation: e.target.value })
-            }
-          />
-        ) : (
-          <p className="minutes-reading-text">
-            {doc.interviewer_evaluation || "" || "—"}
-          </p>
-        )}
+        <textarea
+          aria-label="面试官评价"
+          rows={4}
+          maxLength={1800}
+          placeholder="填写基于岗位要求的专业判断，AI 不代填。"
+          value={doc.interviewer_evaluation || ""}
+          onChange={(e) =>
+            change({ ...doc, interviewer_evaluation: e.target.value })
+          }
+        />
         {doc.interview_evaluation_needs_review && (
           <label className="analysis-notice">
-            {editing && (
-              <input
-                type="checkbox"
-                checked={false}
-                onChange={() =>
-                  change({ ...doc, interview_evaluation_needs_review: false })
-                }
-              />
-            )}
-            {editing ? "我已重新核对该评价" : "来源已变化，评价待复核"}
+            <input
+              type="checkbox"
+              checked={false}
+              onChange={() =>
+                change({ ...doc, interview_evaluation_needs_review: false })
+              }
+            />
+            来源已变化，评价暂不导出；我已重新核对该评价
           </label>
         )}
       </section>

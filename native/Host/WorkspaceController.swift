@@ -16,7 +16,7 @@ final class WorkspaceController: NSObject, NSWindowDelegate, WKNavigationDelegat
     private var preparing = false
     private var contentFailed = false
     private var disposed = false
-    private var pendingRecording: (id: String, segment: String?)?
+    private var pendingRecording: String?
     private var choosingFile = false
     private var openPanel: NSOpenPanel?
     private let previewOnly: Bool
@@ -123,25 +123,20 @@ final class WorkspaceController: NSObject, NSWindowDelegate, WKNavigationDelegat
             }
     }
 
-    func showRecording(_ id: String, segment: String? = nil) {
+    func showRecording(_ id: String) {
         guard !previewOnly, id.range(of: #"^[0-9a-f]{32}$"#, options: .regularExpression) != nil else { return }
-        let validSegment = segment.flatMap {
-            $0.range(of: #"^[A-Za-z0-9_.:-]{1,160}$"#, options: .regularExpression) == nil ? nil : $0
-        }
-        pendingRecording = (id, validSegment)
+        pendingRecording = id
         deliverRecordingTarget()
     }
     private func deliverRecordingTarget() {
-        guard let target = pendingRecording, valid, prepared, !contentFailed, !webView.isLoading,
+        guard let id = pendingRecording, valid, prepared, !contentFailed, !webView.isLoading,
               let url = webView.url, policy.allows(url), url.path == "/" else { return }
         pendingRecording = nil
         webView.callAsyncJavaScript("""
             if (location.origin === origin && location.pathname === "/") {
-                const hash = "companion-recording=" + recording + (segment ? "&segment=" + encodeURIComponent(segment) : "");
-                if (location.hash === "#" + hash) window.dispatchEvent(new HashChangeEvent("hashchange"));
-                else location.hash = hash;
+                location.hash = "companion-recording=" + recording;
             }
-            """, arguments: ["origin": "http://127.0.0.1:\(policy.configuration.port)", "recording": target.id, "segment": target.segment ?? ""],
+            """, arguments: ["origin": "http://127.0.0.1:\(policy.configuration.port)", "recording": id],
             in: nil, in: .page) { _ in }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { deliverRecordingTarget() }

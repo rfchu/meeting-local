@@ -155,26 +155,24 @@ export default function Workflow(props: Props) {
                 </span>
               </button>
             )}
-            {progress.hasTranscript && (
-              <button
-                type="button"
-                className="primary"
-                disabled={!!busy}
-                onClick={() => onReview("transcript")}
-              >
-                打开文字稿
-              </button>
-            )}
-            {progress.hasTranscript && (
-              <button type="button" className="text-btn" onClick={onMinutes}>
-                打开纪要
-              </button>
-            )}
-            {progress.hasTranscript && (
-              <button type="button" className="text-btn" onClick={onAnalysis}>
-                会议分析
-              </button>
-            )}
+            <button
+              type="button"
+              className="primary"
+              disabled={!!busy}
+              onClick={
+                progress.hasTranscript
+                  ? () => onReview("transcript")
+                  : onTranscribe
+              }
+            >
+              {progress.hasTranscript ? "打开文字稿" : "开始转写"}
+            </button>
+            <button type="button" className="text-btn" onClick={onMinutes}>
+              打开纪要
+            </button>
+            <button type="button" className="text-btn" onClick={onAnalysis}>
+              会议分析
+            </button>
           </div>
         </div>
         {coverageOpen && (
@@ -389,17 +387,15 @@ export default function Workflow(props: Props) {
               {reviewOpen ? " ▴" : " ▾"}
             </span>
           </button>
-          {(meeting.revision > 0 || guidance?.target === "recording") && (
-            <button
-              type="button"
-              className="primary"
-              disabled={!!busy && !guidance}
-              title={hint}
-              onClick={action}
-            >
-              {label}
-            </button>
-          )}
+          <button
+            type="button"
+            className="primary"
+            disabled={!!busy && !guidance}
+            title={hint}
+            onClick={action}
+          >
+            {label}
+          </button>
         </div>
       </div>
 

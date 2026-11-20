@@ -119,14 +119,3 @@ def test_copilot_full_lifecycle_e2e(test_client, monkeypatch):
     types = [n.get("note_type") for n in notes]
     assert "note" in types
     assert "decision" in types
-
-
-def test_shorthand_keeps_composer_category_and_scope(test_client):
-    rid = RecordingStore(test_client.app.state.store).create("audio/webm")["id"]
-    response = test_client.post(
-        f"/api/recordings/{rid}/notes/shorthand",
-        json={"raw_text": "复核期限", "note_type": "question", "note_scope": "meeting"},
-    )
-    assert response.status_code == 201
-    item = response.json()
-    assert (item["note_type"], item["note_scope"]) == ("question", "meeting")

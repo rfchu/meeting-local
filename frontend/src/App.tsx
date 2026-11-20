@@ -3,8 +3,6 @@ import MeetingLibrary from "./features/meeting/MeetingLibrary";
 import RuntimeManagement from "./features/management/RuntimeManagement";
 import OverviewArchiveButton from "./features/overview/OverviewArchiveButton";
 import SampleMeetingDialog from "./features/onboarding/SampleMeetingDialog";
-import { recordingActive } from "./features/notes/recordingStatus";
-import MeetingRecordingQuality from "./features/notes/MeetingRecordingQuality";
 import { recordingRecoveryCount } from "./features/notes/recordingInventory";
 import MinutesDeliveryPanel from "./features/minutes/MinutesDeliveryPanel";
 import ReviewSourcePane, {
@@ -848,13 +846,9 @@ export default function App({
       profile?.provider_type === "cloud" &&
       (options.method !== "analysis" || !currentAnalysis(target)) &&
       !window.confirm(
-        `将使用云端模型「${profile.name} · ${profile.model}」。
-${
-  options.method === "current"
-    ? "将发送当前纪要及其原文依据。"
-    : "将发送文字稿和本次整理资料。"
-}
-继续生成纪要？`,
+        options.method === "current"
+          ? "当前纪要及其原文依据将发送到所选云端模型，是否继续？"
+          : "文字稿和本次整理资料将发送到所选云端模型，是否继续？",
       )
     )
       return;
@@ -970,12 +964,6 @@ ${
     engineReady = !!environment?.engines.find(
       (item) => item.id === transcriptionEngine,
     )?.ready;
-  const activeRecording = (recoveryQuery.data || []).find(
-    (session) => session.source === "macos" && recordingActive(session.health),
-  );
-  const showTranscriptionFailure =
-    !!transcriptionJob &&
-    ["failed", "cancelled"].includes(transcriptionJob.state);
   const candidateArtifacts =
     meeting?.artifacts.filter((item) => item.kind === "transcript_candidate") ||
     [];
@@ -999,12 +987,7 @@ ${
         uploading={uploading}
         onSelect={(id) => void openMeeting(id)}
         onUpload={(file) => void upload(file)}
-        onRecord={
-          browserWorkspace
-            ? undefined
-            : () => shell.openRecording(activeRecording?.id)
-        }
-        recordLabel={activeRecording ? "返回当前录音" : "开始录音"}
+        onRecord={browserWorkspace ? undefined : () => shell.openRecording()}
         onManage={
           browserWorkspace
             ? undefined
@@ -1144,9 +1127,10 @@ ${
               });
             }}
             onComplete={completeRecording}
-            onModels={(page = "models") =>
+            onModels={() =>
               void (async () => {
-                if (await leaveRecordingIfAllowed()) shell.openManagement(page);
+                if (await leaveRecordingIfAllowed())
+                  shell.openManagement("models");
               })()
             }
             toast={toast}
@@ -1154,7 +1138,6 @@ ${
         )}
         {shell.route.kind === "meeting" &&
           !meeting &&
-          !browserWorkspace &&
           !!recordingRecoveryCount(recoveryQuery.data || []) && (
             <section
               className="recording-recovery-banner"
@@ -1173,9 +1156,9 @@ ${
           (!meeting ? (
             <Welcome
               onUpload={(file) => void upload(file)}
-              browserWorkspace={browserWorkspace}
-              meetings={listQuery.data || []}
-              onOpenMeeting={(id) => void openMeeting(id)}
+              onRecord={
+                browserWorkspace ? undefined : () => shell.openRecording()
+              }
             />
           ) : (
             <section id="detail">
@@ -1191,7 +1174,7 @@ ${
                       <span className="meeting-meta-pill pending">待转写</span>
                     )}
                     <span className="meeting-meta-pill offline">
-                      <IconLock size={12} /> 本机资料
+                      <IconLock size={12} /> 本机离线
                     </span>
                   </div>
                   <div className="meeting-header-actions">
@@ -1236,32 +1219,28 @@ ${
                         return true;
                       }}
                     />
-                    {meeting.revision > 0 && workspace === "transcript" && (
-                      <ActionMenu
-                        key={meeting.id + ":export"}
-                        label="导出文字稿 ↓"
-                        actions={(
-                          [
-                            ["txt", "纯文本 TXT"],
-                            ["md", "Markdown"],
-                            ["srt", "字幕 SRT"],
-                            ["json", "结构化 JSON"],
-                          ] as const
-                        ).map(([format, label]) => ({
-                          label,
-                          run: async () => {
-                            try {
-                              await saveTranscript();
-                            } catch {
-                              return; // saveTranscript already reports the error.
-                            }
-                            download(
-                              `/meetings/${meeting.id}/export/${format}`,
-                            );
-                          },
-                        }))}
-                      />
-                    )}
+                    <ActionMenu
+                      key={meeting.id + ":export"}
+                      label="导出文字稿 ↓"
+                      actions={(
+                        [
+                          ["txt", "纯文本 TXT"],
+                          ["md", "Markdown"],
+                          ["srt", "字幕 SRT"],
+                          ["json", "结构化 JSON"],
+                        ] as const
+                      ).map(([format, label]) => ({
+                        label,
+                        run: async () => {
+                          try {
+                            await saveTranscript();
+                          } catch {
+                            return; // saveTranscript already reports the error.
+                          }
+                          download(`/meetings/${meeting.id}/export/${format}`);
+                        },
+                      }))}
+                    />
                     <ActionMenu
                       key={meeting.id + ":more"}
                       label="···"
@@ -1310,9 +1289,7 @@ ${
                     {meeting.duration ? (
                       <span>· 时长 {clock(meeting.duration)}</span>
                     ) : null}
-                    {meeting.revision > 0 && (
-                      <span>· {meeting.segments.length} 个片段</span>
-                    )}
+                    <span>· {meeting.segments.length} 个片段</span>
                     {meeting.revision && transcriptionJob ? (
                       <span>
                         ·{" "}
@@ -1386,115 +1363,102 @@ ${
                   </div>
                 </div>
               </header>
-              {!meeting.revision && !transcriptionRunning && (
+              {!meeting.revision && (
                 <div className="untranscribed-setup-card">
                   <div className="untranscribed-setup-header">
-                    <strong>
-                      {hasMeetingAudio ? "录音已保存，可回听" : "等待转写"}
-                    </strong>
-                    {!transcriptionJob && (
-                      <p>选择原文语言与识别引擎后开始转写。</p>
-                    )}
+                    <strong>设置转写参数</strong>
+                    <p>
+                      本次录音尚未生成文字稿，请选择原文语言与识别引擎后开始。
+                    </p>
                   </div>
-                  <details
-                    className="transcription-options"
-                    open={!showTranscriptionFailure}
-                  >
-                    <summary>
-                      {showTranscriptionFailure
-                        ? "调整参数并重新转写"
-                        : "转写设置"}
-                    </summary>
-                    <div className="transcription-options-body">
-                      <label>
-                        原文语言{" "}
-                        <select
-                          aria-label="转写原文语言"
-                          value={transcriptionLanguage}
-                          disabled={transcriptionRunning}
-                          onChange={(event) =>
-                            setTranscriptionLanguage(
-                              event.target
-                                .value as typeof transcriptionLanguage,
-                            )
-                          }
-                        >
-                          <option value="auto">自动识别（中英）</option>
-                          <option value="zh">中文</option>
-                          <option value="en">英文</option>
-                          <option value="ja">日语</option>
-                        </select>
-                      </label>
-                      <label className="engine-field">
-                        识别引擎{" "}
-                        <select
-                          value={transcriptionEngine}
-                          disabled={
-                            transcriptionRunning || experimentalTranscription
-                          }
-                          onChange={(e) => setEngine(e.target.value)}
-                        >
-                          {environment?.engines.map((item) => (
-                            <option
-                              value={item.id}
-                              disabled={!item.ready}
-                              key={item.id}
-                            >
-                              {item.label}
-                              {item.ready ? "" : " · 待安装"}
-                            </option>
-                          )) || (
-                            <>
-                              <option value="whisper">
-                                Whisper large-v3-turbo
-                              </option>
-                              <option value="qwen">千问 Qwen3-ASR-1.7B</option>
-                            </>
-                          )}
-                        </select>
-                      </label>
-                      {experimentalTranscription ? (
-                        <p className="muted">
-                          使用本机千问生成独立原文草稿，按约 30
-                          秒音频块回听。姓名、数字和外语插句请人工核对。
-                          {!engineReady && " 请先安装本机千问模型。"}
-                        </p>
-                      ) : (
-                        <>
-                          <label className="check">
-                            <input
-                              type="checkbox"
-                              checked={diarization}
-                              disabled={!environment?.diarization_ready}
-                              onChange={(e) => setDiarization(e.target.checked)}
-                            />{" "}
-                            自动区分发言人
-                          </label>
-                          <select
-                            value={numSpeakers}
-                            onChange={(e) =>
-                              setNumSpeakers(Number(e.target.value))
-                            }
-                          >
-                            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
-                              <option value={value} key={value}>
-                                {value ? `${value} 位发言人` : "人数自动估计"}
-                              </option>
-                            ))}
-                          </select>
-                        </>
-                      )}
-                      <button
-                        className="primary"
-                        disabled={transcriptionRunning || !engineReady}
-                        onClick={() => void startTranscription()}
+                  <div className="transcription-options-body">
+                    <label>
+                      原文语言{" "}
+                      <select
+                        aria-label="转写原文语言"
+                        value={transcriptionLanguage}
+                        disabled={transcriptionRunning}
+                        onChange={(event) =>
+                          setTranscriptionLanguage(
+                            event.target.value as typeof transcriptionLanguage,
+                          )
+                        }
                       >
-                        {experimentalTranscription
-                          ? "生成多语种草稿"
-                          : "开始转写"}
-                      </button>
-                    </div>
-                  </details>
+                        <option value="auto">自动识别（中英）</option>
+                        <option value="zh">中文</option>
+                        <option value="en">英文</option>
+                        <option value="ja">日语</option>
+                      </select>
+                    </label>
+                    <label className="engine-field">
+                      识别引擎{" "}
+                      <select
+                        value={transcriptionEngine}
+                        disabled={
+                          transcriptionRunning || experimentalTranscription
+                        }
+                        onChange={(e) => setEngine(e.target.value)}
+                      >
+                        {environment?.engines.map((item) => (
+                          <option
+                            value={item.id}
+                            disabled={!item.ready}
+                            key={item.id}
+                          >
+                            {item.label}
+                            {item.ready ? "" : " · 待安装"}
+                          </option>
+                        )) || (
+                          <>
+                            <option value="whisper">
+                              Whisper large-v3-turbo
+                            </option>
+                            <option value="qwen">千问 Qwen3-ASR-1.7B</option>
+                          </>
+                        )}
+                      </select>
+                    </label>
+                    {experimentalTranscription ? (
+                      <p className="muted">
+                        使用本机千问生成独立原文草稿，按约 30
+                        秒音频块回听。姓名、数字和外语插句请人工核对。
+                        {!engineReady && " 请先安装本机千问模型。"}
+                      </p>
+                    ) : (
+                      <>
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={diarization}
+                            disabled={!environment?.diarization_ready}
+                            onChange={(e) => setDiarization(e.target.checked)}
+                          />{" "}
+                          自动区分发言人
+                        </label>
+                        <select
+                          value={numSpeakers}
+                          onChange={(e) =>
+                            setNumSpeakers(Number(e.target.value))
+                          }
+                        >
+                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
+                            <option value={value} key={value}>
+                              {value ? `${value} 位发言人` : "人数自动估计"}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
+                    <button
+                      className="primary"
+                      disabled={transcriptionRunning || !engineReady}
+                      onClick={() => void startTranscription()}
+                    >
+                      {experimentalTranscription
+                        ? "生成多语种草稿"
+                        : "开始转写"}
+                    </button>
+                  </div>
                 </div>
               )}
               {retranscribeOpen && (
@@ -1683,22 +1647,15 @@ ${
                 (transcriptionRunning ||
                   ["failed", "cancelled"].includes(transcriptionJob.state)) && (
                   <div id="jobBox">
-                    {!meeting.revision &&
-                      hasMeetingAudio &&
-                      transcriptionRunning && (
-                        <strong>录音已保存，可回听</strong>
-                      )}
                     <div className="job-head">
-                      <span role="status">
+                      <span>
                         {engineLabel(
                           JSON.parse(transcriptionJob.config || "{}").engine,
                         )}{" "}
                         · {transcriptionJob.stage}
                       </span>
                       <button
-                        className={
-                          transcriptionRunning ? "text-btn" : "primary"
-                        }
+                        className="text-btn"
                         onClick={() =>
                           void jobAction(
                             transcriptionJob.id,
@@ -1712,12 +1669,7 @@ ${
                     {transcriptionRunning && (
                       <progress max={1} value={transcriptionJob.progress} />
                     )}
-                    {transcriptionJob.error && (
-                      <details className="notice-diagnostics">
-                        <summary>查看失败详情</summary>
-                        <pre id="jobError">{transcriptionJob.error}</pre>
-                      </details>
-                    )}
+                    <pre id="jobError">{transcriptionJob.error}</pre>
                   </div>
                 )}
               {candidateArtifacts.map((item) => (
@@ -1853,27 +1805,7 @@ ${
                   </button>
                 </section>
               ))}
-              {!meeting.revision && meeting.recording_quality?.recorded && (
-                <MeetingRecordingQuality
-                  key={`${meeting.id}:${qualityReviewRequest.nonce}`}
-                  initialView={
-                    qualityReviewRequest.id === meeting.id
-                      ? qualityReviewRequest.view
-                      : "pending"
-                  }
-                  initiallyOpen={
-                    qualityReviewRequest.id === meeting.id &&
-                    qualityReviewRequest.nonce > 0
-                  }
-                  id={meeting.id}
-                  onSeek={(time) => seekRef.current?.(time)}
-                />
-              )}
-              <div
-                hidden={!meeting.revision}
-                className={`workspace${workspace === "minutes" && reviewSourceOpen ? " with-source" : ""}`}
-                id="meeting-workspace"
-              >
+              <div className="workspace" id="meeting-workspace">
                 <div className="transcript-panel">
                   <div className="panel-header">
                     <div className="tabs">
@@ -1908,7 +1840,7 @@ ${
                       </button>
                     )}
                   </div>
-                  {meeting.revision > 0 && workspace === "transcript" && (
+                  {workspace === "transcript" && (
                     <TranscriptView
                       activeSegment={activeSegment}
                       qualityReviewView={qualityReviewRequest.view}
@@ -1956,7 +1888,7 @@ ${
                       }}
                     />
                   )}
-                  {meeting.revision > 0 && workspace === "analysis" && (
+                  {workspace === "analysis" && (
                     <AnalysisView
                       meeting={meeting}
                       environment={environment}
@@ -1970,7 +1902,7 @@ ${
                       transcriptDirty={transcriptDirty}
                     />
                   )}
-                  {meeting.revision > 0 && workspace === "minutes" && (
+                  {workspace === "minutes" && (
                     <div
                       className={`meeting-review-workspace ${reviewSourceOpen ? "split" : ""}`}
                     >
@@ -2258,72 +2190,78 @@ ${
 
 function Welcome({
   onUpload,
-  browserWorkspace,
-  meetings,
-  onOpenMeeting,
+  onRecord,
 }: {
   onUpload: (file: File) => void;
-  browserWorkspace: boolean;
-  meetings: import("./types").MeetingSummary[];
-  onOpenMeeting: (id: string) => void;
+  onRecord?: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
-  const recent = meetings.filter((item) => !item.library?.archived).slice(0, 5);
   return (
-    <section
-      id="welcome"
-      className={dragging ? "welcome-dragging" : undefined}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(event) => {
-        if (
-          !(event.relatedTarget instanceof Node) ||
-          !event.currentTarget.contains(event.relatedTarget)
-        )
-          setDragging(false);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        setDragging(false);
-        const file = event.dataTransfer.files[0];
-        if (file) onUpload(file);
-      }}
-    >
+    <section id="welcome">
       {sampleOpen && (
         <SampleMeetingDialog onClose={() => setSampleOpen(false)} />
       )}
-      <h1>会议工作台</h1>
+      <div className="eyebrow">把讨论，留成清晰的记录</div>
+      <h1>
+        让每一次会议
+        <br />
+        都有迹可循。
+      </h1>
       <p className="intro">
-        {browserWorkspace
-          ? "在此查看和整理会议资料。如需录音，请打开听记 App。"
-          : "录音与转写在本机处理。"}
+        实时记录会议，或导入已有录音，生成带时间戳的文字稿。
+        <br />
+        回听、校对、整理，全部在你的 Mac 上完成。
       </p>
-      {recent.length > 0 ? (
-        <section
-          className="welcome-recent"
-          aria-labelledby="welcome-recent-title"
-        >
-          <h2 id="welcome-recent-title">最近会议</h2>
-          {recent.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              onClick={() => onOpenMeeting(item.id)}
-            >
-              <strong>{item.title}</strong>
-              <span>{item.created.slice(0, 10)}</span>
-            </button>
-          ))}
-        </section>
+      <button
+        id="dropzone"
+        className={dragging ? "drag" : ""}
+        onClick={() => document.getElementById("file")?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const file = e.dataTransfer.files[0];
+          if (file) onUpload(file);
+        }}
+      >
+        <span className="upload-icon">↥</span>
+        <strong>导入已有录音 · 拖放或点击选择</strong>
+        <span>WAV / MP3 / M4A / MP4 等 · 最大 4GB</span>
+      </button>
+      {onRecord ? (
+        <button className="welcome-record" onClick={onRecord}>
+          <span>●</span>
+          <strong>开始线上或现场会议</strong>
+          <small>录音时可随手记下重点、问题、决策和待办</small>
+        </button>
       ) : (
-        <p>从左侧开始录音或导入音频，也可以把录音文件拖到这里。</p>
+        <p className="muted">如需开始录音，请打开听记 App。</p>
       )}
       <button className="text-btn" onClick={() => setSampleOpen(true)}>
-        体验样例会议
+        先体验样例会议 · 无需配置模型 →
       </button>
+      <div className="features">
+        <div>
+          <b>01</b>
+          <h3>本地转写</h3>
+          <p>中文与英文，支持自动识别及长会议分段处理</p>
+        </div>
+        <div>
+          <b>02</b>
+          <h3>逐句校对</h3>
+          <p>点击时间戳，回到原声确认细节</p>
+        </div>
+        <div>
+          <b>03</b>
+          <h3>随时导出</h3>
+          <p>文字稿、字幕与结构化数据</p>
+        </div>
+      </div>
     </section>
   );
 }

@@ -70,7 +70,7 @@ export type RecordingDialogProps = {
   onMinutesModel: (model: string) => void;
   meetings: MeetingSummary[];
   flowReady: boolean;
-  onModels: (page?: "models" | "environment") => void;
+  onModels: () => void;
   engineLabel: string;
   engines: EngineInfo[];
   onClose: () => void;
@@ -261,7 +261,32 @@ export function useRecordingController({
     return browserStateQueue.current;
   };
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false),
+    [noteOptionsOpen, setNoteOptionsOpen] = useState(false);
+  const noteOptionsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!noteOptionsOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !noteOptionsRef.current?.contains(event.target)
+      )
+        setNoteOptionsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setNoteOptionsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [noteOptionsOpen]);
   const [preferencesSaved, setPreferencesSaved] = useState(true),
     [savedMeetingId, setSavedMeetingId] = useState(""),
     [savedEngine, setSavedEngine] = useState<"qwen" | "whisper">("whisper"),
@@ -299,6 +324,7 @@ export function useRecordingController({
       preferences.correctionEnabled,
     ),
     [correctionReviewOpen, setCorrectionReviewOpen] = useState(false),
+    [preferredEchoMode, setEchoMode] = useState(preferences.echoMode),
     [attachedEchoMode, setAttachedEchoMode] =
       useState<typeof preferredEchoMode>(),
     [responsiveMode, setResponsiveMode] = useState(preferences.responsiveMode),
@@ -394,7 +420,6 @@ export function useRecordingController({
   );
   noteDraftRef.current = { text: noteText, type: noteType, scope: noteScope };
 
-  const preferredEchoMode = preferences.echoMode;
   const echoMode =
     state === "idle"
       ? preferredEchoMode
@@ -1592,77 +1617,20 @@ export function useRecordingController({
       }
     };
   }, [brief, briefReady, state, flowReady, toast]);
-  const expansionRequest = useRef<{
-    note: MeetingNoteInput;
-    recordingId: string;
-  } | null>(null);
-  const expansionBusy = useRef(false);
-  const [expandingNote, setExpandingNote] = useState(false);
-  const [noteFeedback, setNoteFeedback] = useState("");
-  const draftNote = (capturedAt: number): MeetingNoteInput => {
-    const { text, type, scope } = noteDraftRef.current;
-    const pending = expansionRequest.current;
-    if (
-      pending?.recordingId === sessionRef.current?.id &&
-      pending?.note.raw_text === text.trim() &&
-      pending.note.note_type === type &&
-      pending.note.note_scope === scope
-    )
-      return pending.note;
-    return {
-      captured_at: capturedAt,
-      note_type: type,
-      note_scope: scope,
-      raw_text: text.trim(),
-    };
-  };
   const addNote = () => {
     const text = noteText.trim();
     if (!text) return;
-    if (expansionBusy.current) return;
-    const entry = draftNote(Math.max(0, currentSeconds()));
-    setNotes((old) => [...old, entry]);
-    expansionRequest.current = null;
+    const capturedAt = Math.max(0, currentSeconds());
+    setNotes((old) => [
+      ...old,
+      {
+        captured_at: capturedAt,
+        note_type: noteType,
+        raw_text: text,
+        note_scope: noteScope,
+      },
+    ]);
     setNoteText("");
-    setNoteFeedback("简记已添加");
-  };
-  const expandNote = async () => {
-    const id = sessionRef.current?.id;
-    const entry = draftNote(Math.max(0, currentSeconds()));
-    if (
-      !id ||
-      !recordingState(stateRef.current) ||
-      !entry.raw_text ||
-      expansionBusy.current
-    )
-      return;
-    if (entry.raw_text.length > 2000) {
-      setNoteFeedback("扩写支持 2,000 字以内，仍可保存原文。");
-      return;
-    }
-    const note = {
-      ...entry,
-      client_id: entry.client_id || crypto.randomUUID(),
-    };
-    expansionRequest.current = { note, recordingId: id };
-    expansionBusy.current = true;
-    setExpandingNote(true);
-    setNoteFeedback("正在保存简记…");
-    try {
-      await api.postShorthand(id, { ...note, synthesize: true });
-      if (sessionRef.current?.id === id && recordingState(stateRef.current)) {
-        setNoteText("");
-        setNoteFeedback("原文已保存，等待扩写");
-      }
-      void queryClient.invalidateQueries({ queryKey: ["copilot-notes", id] });
-    } catch {
-      setNoteFeedback("扩写请求未确认，可重试或保存原文");
-      return;
-    } finally {
-      expansionBusy.current = false;
-      setExpandingNote(false);
-    }
-    expansionRequest.current = null;
   };
   const markNow = (type: MeetingNoteType = "note") => {
     if (!["recording", "paused"].includes(stateRef.current)) return;
@@ -1706,7 +1674,15 @@ export function useRecordingController({
       stateRef.current = "saving";
       setState("saving");
       if (noteDraftRef.current.text.trim()) {
-        notesRef.current = [...notesRef.current, draftNote(accruedRef.current)];
+        notesRef.current = [
+          ...notesRef.current,
+          {
+            captured_at: accruedRef.current,
+            note_type: noteDraftRef.current.type,
+            raw_text: noteDraftRef.current.text.trim(),
+            note_scope: noteDraftRef.current.scope,
+          },
+        ];
         setNotes(notesRef.current);
         setNoteText("");
       }
@@ -1731,7 +1707,12 @@ export function useRecordingController({
     setState("saving");
     const savedNotes = [...notesRef.current];
     if (noteDraftRef.current.text.trim())
-      savedNotes.push(draftNote(accruedRef.current));
+      savedNotes.push({
+        captured_at: accruedRef.current,
+        note_type: noteDraftRef.current.type,
+        raw_text: noteDraftRef.current.text.trim(),
+        note_scope: noteDraftRef.current.scope,
+      });
     notesRef.current = savedNotes;
     setNotes(savedNotes);
     setNoteText("");
@@ -1788,9 +1769,6 @@ export function useRecordingController({
     acceptReadiness,
     accruedRef,
     addNote,
-    expandNote,
-    expandingNote,
-    noteFeedback,
     attachRunning,
     autoProcess,
     awakeStatus,
@@ -1854,6 +1832,8 @@ export function useRecordingController({
     nativeCapability,
     nativeUnavailable,
     noteLabels,
+    noteOptionsOpen,
+    noteOptionsRef,
     noteScope,
     noteText,
     noteType,
@@ -1895,11 +1875,13 @@ export function useRecordingController({
     setCorrectionProfileId,
     setCorrectionReviewOpen,
     setDraftEngine,
+    setEchoMode,
     setHistoryOpen,
     setInspectorOpen,
     setJumpDraft,
     setKeepAwake,
     setMobilePane,
+    setNoteOptionsOpen,
     setNoteScope,
     setNoteText,
     setNoteType,

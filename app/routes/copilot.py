@@ -2,7 +2,7 @@
 import asyncio
 import logging
 from collections import OrderedDict
-from typing import Literal, Optional
+from typing import Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -22,8 +22,6 @@ class ShorthandInput(BaseModel):
     raw_text: str = Field(min_length=1, max_length=2000)
     captured_at: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     synthesize: bool = False
-    note_type: Literal["note", "highlight", "question", "decision", "action"] = "note"
-    note_scope: Literal["personal", "meeting"] = "personal"
     speaker_hint: str = Field(default="", max_length=100)
     client_id: str = Field(default="", max_length=100)
 
@@ -101,8 +99,7 @@ def register_routes(app, services: ApplicationServices):
         note_entry = {
             "raw_text": clean_text,
             "captured_at": captured_at,
-            "note_type": body.note_type,
-            "note_scope": body.note_scope,
+            "note_type": "note",
             "status": initial_status,
             "speaker_hint": body.speaker_hint,
             "client_id": body.client_id,

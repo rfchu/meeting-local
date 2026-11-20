@@ -9,7 +9,7 @@ import {
   resolveMinutesStaleNotice,
 } from "./presentation";
 import type { MinutesOptions } from "./composition";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { download } from "../../api";
 import type {
   Artifact,
@@ -137,7 +137,6 @@ export default function MinutesView(props: Props) {
     showCitations,
     generating: locallyGenerating,
   } = props;
-  const [editingId, setEditingId] = useState<string>();
   const generation = meeting.minutes_generation;
   const automaticJob = meeting.jobs.find((job) => job.kind === "minutes");
   const automaticBusy =
@@ -163,8 +162,6 @@ export default function MinutesView(props: Props) {
       ? artifact
       : undefined;
   const readOnly = !!artifact && !current;
-  const adopted = !!artifact && artifact.id === meeting.active_minutes_id;
-  const editing = !readOnly && (!adopted || editingId === artifact.id || dirty);
   const coverage = (
     artifact?.provenance.chinese_record as
       | {
@@ -333,10 +330,7 @@ export default function MinutesView(props: Props) {
             <div className="notice-content">
               <strong>纪要任务：{automaticJob.stage}</strong>
               {automaticJob.error ? (
-                <details className="notice-diagnostics">
-                  <summary>查看失败详情</summary>
-                  <pre>{automaticJob.error}</pre>
-                </details>
+                <span className="notice-error"> · {automaticJob.error}</span>
               ) : null}
               <div className="notice-hint">
                 文字稿仍保留；来源已变化时请用当前文字稿重新生成。
@@ -370,18 +364,9 @@ export default function MinutesView(props: Props) {
       )}
       {generation?.state === "failed" &&
         (!automaticJob || automaticJob.state === "completed") && (
-          <div role="alert" className="analysis-notice">
-            <div>
-              <strong>纪要生成未完成</strong>
-              <p>文字稿和已有纪要已保留。可重新生成草稿。</p>
-              {generation.error && (
-                <details className="notice-diagnostics">
-                  <summary>查看失败详情</summary>
-                  <pre>{generation.error}</pre>
-                </details>
-              )}
-            </div>
-          </div>
+          <p role="alert" className="error">
+            上次 AI 纪要生成失败：{generation.error}
+          </p>
         )}
       {previousFollowup &&
         ["failed", "cancelled"].includes(previousFollowup.state) && (
@@ -426,37 +411,23 @@ export default function MinutesView(props: Props) {
               采用此版本
             </button>
           )}
-          {adopted && !editing && !readOnly && (
-            <button type="button" onClick={() => setEditingId(artifact.id)}>
-              编辑纪要
-            </button>
-          )}
-          {adopted && editing && !dirty && (
-            <button type="button" onClick={() => setEditingId(undefined)}>
-              退出编辑
-            </button>
-          )}
-          {dirty && (
-            <button disabled={readOnly} onClick={props.onSave}>
-              保存为新版本
-            </button>
-          )}
+          <button disabled={!dirty || readOnly} onClick={props.onSave}>
+            {dirty ? "保存为新版本" : "已保存"}
+          </button>
+          <button onClick={props.onPreview}>导出预览</button>
           <ActionMenu
             key={artifact?.id ?? meeting.id}
-            label="导出纪要 ↓"
-            actions={[
-              { label: "预览与版本信息", run: props.onPreview },
-              ...(
-                [
-                  ["docx", "Word 文档"],
-                  ["pdf", "PDF 文档"],
-                  ["md", "Markdown"],
-                ] as const
-              ).map(([format, label]) => ({
-                label,
-                run: () => props.onExport(format),
-              })),
-            ]}
+            label="导出当前显示版本 ↓"
+            actions={(
+              [
+                ["docx", "Word 文档"],
+                ["pdf", "PDF 文档"],
+                ["md", "Markdown"],
+              ] as const
+            ).map(([format, label]) => ({
+              label,
+              run: () => props.onExport(format),
+            }))}
           />
         </div>
       )}
@@ -572,9 +543,9 @@ export default function MinutesView(props: Props) {
               </select>
             </label>
             <label>
-              纪要受众
+              发送用途
               <select
-                aria-label="纪要受众"
+                aria-label="发送用途"
                 value={options.audience}
                 onChange={(e) =>
                   props.onOptions({
@@ -583,8 +554,8 @@ export default function MinutesView(props: Props) {
                   })
                 }
               >
-                <option value="external">对外版</option>
-                <option value="internal">内部版</option>
+                <option value="external">对外发送</option>
+                <option value="internal">内部工作</option>
               </select>
             </label>
             <label>
@@ -716,8 +687,7 @@ export default function MinutesView(props: Props) {
               超出正文上限，未纳入
               {overflowSections
                 .map(({ label, items }) => `${items.length} 条${label}`)
-                .join("、")}{" "}
-              · 核对原文
+                .join("、")} · 核对原文
             </summary>
             {overflowSections.map(({ label, items }) => (
               <section key={label}>
@@ -745,7 +715,8 @@ export default function MinutesView(props: Props) {
         </div>
       ) : (
         <fieldset
-          className={`minutes-document minutes-${draft.style}${editing ? "" : " minutes-reading"}`}
+          disabled={readOnly}
+          className={`minutes-document minutes-${draft.style}`}
         >
           <div className="minutes-style-badge">
             {template?.name ||
@@ -770,16 +741,12 @@ export default function MinutesView(props: Props) {
               </span>
             )}
           </div>
-          {editing ? (
-            <input
-              className="minutes-title"
-              aria-label="纪要标题"
-              value={draft.title}
-              onChange={(e) => update("title", e.target.value)}
-            />
-          ) : (
-            <h2 className="minutes-title">{draft.title}</h2>
-          )}
+          <input
+            className="minutes-title"
+            aria-label="纪要标题"
+            value={draft.title}
+            onChange={(e) => update("title", e.target.value)}
+          />
           <details className="minutes-basic-info">
             <summary>
               {draft.interview ? "面试基本信息" : "会议基本信息"}
@@ -797,36 +764,27 @@ export default function MinutesView(props: Props) {
               ).map(([label, key]) => (
                 <label key={key}>
                   <span>{label}</span>
-                  {editing ? (
-                    <input
-                      value={String(draft[key] || "")}
-                      onChange={(e) => update(key, e.target.value as never)}
-                    />
-                  ) : (
-                    <p>{String(draft[key] || "—")}</p>
-                  )}
+                  <input
+                    value={String(draft[key] || "")}
+                    onChange={(e) => update(key, e.target.value as never)}
+                  />
                 </label>
               ))}
             </div>
             <div className="minutes-purpose">
               <label>
                 <span>{draft.style === "ai" ? "会议目的" : "会议目标"}</span>
-                {editing ? (
-                  <textarea
-                    rows={2}
-                    value={draft.purpose}
-                    onChange={(e) => update("purpose", e.target.value)}
-                  />
-                ) : (
-                  <p className="minutes-reading-text">{draft.purpose || "—"}</p>
-                )}
+                <textarea
+                  rows={2}
+                  value={draft.purpose}
+                  onChange={(e) => update("purpose", e.target.value)}
+                />
               </label>
             </div>
           </details>
           {draft.interview && (
             <InterviewMinutesBody
               document={draft}
-              editing={editing}
               onPreparation={props.onPreparation}
               segments={Array.from(byId.values())}
               translations={translations}
@@ -846,38 +804,35 @@ export default function MinutesView(props: Props) {
                   >
                     <div className="minutes-section-head">
                       <h3>{label}</h3>
-                      {editing && (
-                        <button
-                          onClick={() =>
-                            update(section, [
-                              ...items,
-                              {
-                                content: "新增事项",
-                                source_segment_ids: [],
-                                owner: null,
-                                due_date: null,
-                                status:
-                                  section === "action_items" ? "待开始" : null,
-                              },
-                            ])
-                          }
-                        >
-                          ＋ 添加
-                        </button>
-                      )}
+                      <button
+                        onClick={() =>
+                          update(section, [
+                            ...items,
+                            {
+                              content: "新增事项",
+                              source_segment_ids: [],
+                              owner: null,
+                              due_date: null,
+                              status:
+                                section === "action_items" ? "待开始" : null,
+                            },
+                          ])
+                        }
+                      >
+                        ＋ 添加
+                      </button>
                     </div>
                     {!items.length && (
                       <p className="minutes-empty">无明确内容</p>
                     )}
                     <div
                       className={
-                        table && editing
+                        table
                           ? `minutes-grid ${section === "action_items" ? "action-grid" : "decision-grid"}`
                           : ""
                       }
                     >
-                      {editing &&
-                        table &&
+                      {table &&
                         (section === "action_items"
                           ? ["行动项", "负责人", "截止时间", "会议记录状态", ""]
                           : ["决策事项", "负责人", "生效/完成时间", ""]
@@ -887,26 +842,7 @@ export default function MinutesView(props: Props) {
                           </b>
                         ))}
                       {items.map((item, index) =>
-                        !editing ? (
-                          <article className="minutes-reading-item" key={index}>
-                            <p className="minutes-reading-text">
-                              {item.content}
-                            </p>
-                            {(section === "decisions" ||
-                              section === "action_items") && (
-                              <p className="minutes-reading-meta">
-                                负责人 {item.owner || "待确认"} · 期限{" "}
-                                {item.due_date || "待确认"}
-                                {item.status && ` · 会议状态 ${item.status}`}
-                              </p>
-                            )}
-                            {itemSources(
-                              item,
-                              section === "decisions" ||
-                                section === "action_items",
-                            )}
-                          </article>
-                        ) : table ? (
+                        table ? (
                           <Fragment key={index}>
                             {section === "action_items" &&
                               meeting.action_tasks?.[selectedId || ""]?.[

@@ -65,40 +65,6 @@ function RecordingDefaults() {
         </div>
       </div>
 
-      <label className="management-row pref-extra-row">
-        <span className="pref-row-label">
-          <strong>实时识别默认引擎</strong>
-        </span>
-        <select
-          value={preferences.draftEngine}
-          onChange={(event) =>
-            update({
-              draftEngine: event.target.value === "qwen" ? "qwen" : "whisper",
-            })
-          }
-        >
-          <option value="qwen">千问 Qwen-ASR</option>
-          <option value="whisper">Whisper large-v3-turbo</option>
-        </select>
-      </label>
-      <label className="management-row pref-extra-row">
-        <span className="pref-row-label">
-          <strong>双轨回声消除</strong>
-          <small>耳机可用标准处理，扬声器外放可尝试 AEC3。</small>
-        </span>
-        <select
-          value={preferences.echoMode}
-          onChange={(event) =>
-            update({
-              echoMode: event.target.value === "aec3" ? "aec3" : "standard",
-            })
-          }
-        >
-          <option value="standard">标准处理</option>
-          <option value="aec3">WebRTC AEC3（实验）</option>
-        </select>
-      </label>
-
       <div className="pref-toggle-list">
         {recordingDefaults.map(([key, label, desc]) => (
           <label className="pref-toggle-item" key={key}>

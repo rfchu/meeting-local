@@ -84,15 +84,3 @@ test('stale notice consolidates revision lag and source drift into one compact b
     transcriptDirty:false,
   }),null);
 });
-
-test('minutes default to internal and preserve explicit audience preferences', async () => {
-  const previous = globalThis.localStorage;
-  try {
-    for (const [preference, expected] of [[{}, 'internal'], [{ audience: 'invalid' }, 'internal'], [{ audience: 'external' }, 'external']]) {
-      globalThis.localStorage = { getItem: () => JSON.stringify(preference) };
-      assert.equal(readMinutesOptions().audience, expected);
-    }
-  } finally {
-    globalThis.localStorage = previous;
-  }
-});
