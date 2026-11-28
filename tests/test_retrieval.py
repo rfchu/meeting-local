@@ -142,3 +142,15 @@ def test_prefix_identity_and_index_resume(setup,monkeypatch):
     build(setup);assert seen==[]
     c.post('/api/retrieval/search',json={'query':'联调','mode':'semantic'})
     assert seen==['search_query: 联调']
+
+
+def test_overlapping_tracks_produce_separate_search_anchors(setup):
+    _,store,retrieval,ids,_=setup
+    mid=ids[0]
+    store.save_revision(mid,[
+        dict(id='online',start=1,end=5,text='线上正在讨论日程',speaker='线上',source_track='system'),
+        dict(id='local',start=1,end=3,text='现场核对紫色名单',speaker='现场',source_track='microphone'),
+    ],'manual',expected=1)
+    hits=retrieval.search('紫色名单',meeting_id=mid)['results']
+    assert len(hits)==1
+    assert retrieval.resolve(hits[0]['id'],hits[0]['fingerprint'])['source_segment_ids']==['local']

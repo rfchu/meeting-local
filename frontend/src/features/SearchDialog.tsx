@@ -67,7 +67,7 @@ export default function SearchDialog({
 }: {
   meetings: MeetingSummary[];
   onClose: () => void;
-  onOpen: (hit: SearchHit) => Promise<void>;
+  onOpen: (hit: SearchHit, query?: string) => Promise<void>;
   onConfigure: () => void;
   onManageIndex: () => void;
 }) {
@@ -283,7 +283,7 @@ export default function SearchDialog({
                 </p>
                 <button
                   disabled={busy}
-                  onClick={() => void action(() => onOpen(hit))}
+                  onClick={() => void action(() => onOpen(hit, query))}
                 >
                   {hit.start !== null
                     ? clock(hit.start) + " 打开并回听"

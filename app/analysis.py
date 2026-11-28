@@ -235,9 +235,10 @@ class LMStudioProvider:
 
     def models(self,timeout=2):
         if not self.token:raise RuntimeError('需要设置 LM_API_TOKEN')
+        from scripts.lmstudio_analyze import NoRedirect
         request=urllib.request.Request(self.base_url+'/models',headers=self._headers())
         try:
-            with urllib.request.urlopen(request,timeout=timeout) as response:
+            with urllib.request.build_opener(NoRedirect()).open(request,timeout=timeout) as response:
                 payload=json.load(response)
         except urllib.error.HTTPError as error:
             if error.code in (401,403):raise RuntimeError('LM Studio API Token 无效') from error

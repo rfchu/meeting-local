@@ -190,7 +190,7 @@ def offline(root):
         yield lease
 
 
-def create_backup(source,output,code_version=None,maintenance=None):
+def create_backup(source,output,code_version=None,maintenance=None, *, exclude_model_credentials=False):
     root=Path(source).resolve();output=Path(output).resolve()
     if not root.is_dir() or not (root/'meetings.sqlite3').is_file():raise BackupError('源数据目录无效')
     if output==root or output.is_relative_to(root) or root.is_relative_to(output):raise BackupError('备份目录必须位于源数据目录之外')
@@ -222,6 +222,14 @@ def create_backup(source,output,code_version=None,maintenance=None):
                             if time.monotonic()>deadline:raise BackupError('数据库快照超时，未发布备份')
                         readers[rel].backup(target,pages=256,progress=progress,sleep=.05)
                         target.execute('PRAGMA journal_mode=DELETE')
+                        if exclude_model_credentials and rel == 'meetings.sqlite3':
+                            columns = {r[1] for r in target.execute('PRAGMA table_info(llm_configs)')}
+                            if 'api_key' in columns:
+                                target.execute('PRAGMA trusted_schema=OFF')
+                                target.execute('PRAGMA secure_delete=ON')
+                                target.execute("UPDATE llm_configs SET api_key='' WHERE api_key<>''")
+                                target.commit()
+                                target.execute('VACUUM')
                     os.chmod(destination,0o600)
                     with destination.open('rb') as f:os.fsync(f.fileno())
                     with closing(db_connect(destination)) as db:
@@ -234,7 +242,7 @@ def create_backup(source,output,code_version=None,maintenance=None):
             if any(readers[rel].execute('PRAGMA data_version').fetchone()[0]!=versions[rel] for rel in readers):raise BackupError('数据库发生并发写入，未发布备份')
             logical=logical_inventory(payload,entries)
             manifest={'format_version':FORMAT_VERSION,'status':'complete','created_at':time.time(),'source_root':str(root),
-                'code_version':code_version,'scope':'data_root_only','external_models_included':False,'browser_storage_included':False,
+                'code_version':code_version,'saved_model_credentials_included':not exclude_model_credentials,'scope':'data_root_only','external_models_included':False,'browser_storage_included':False,
                 'files':entries,'directories':dirs,'databases':source_info,'logical_inventory':logical,
                 'excluded_operational':sorted(EXCLUDED)+['services/','SQLite WAL/SHM/journal incorporated into snapshots']}
             for rel in sorted(dirs,key=lambda value:value.count('/'),reverse=True):sync_dir(payload/rel)
@@ -333,6 +341,7 @@ def preview_restore(bundle,target):
             'format_version':manifest['format_version'],'code_version':manifest.get('code_version'),
             'database_versions':{name:item['user_version'] for name,item in manifest['databases'].items()},
             'logical_inventory':logical,'files_by_kind':files,'total_bytes':size,
+            'saved_model_credentials_included':manifest.get('saved_model_credentials_included',True),
             'includes_saved_model_configuration':bool(manifest['databases']['meetings.sqlite3']['tables'].get('llm_configs'))}
 
 

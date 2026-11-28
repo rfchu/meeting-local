@@ -89,7 +89,13 @@ def register_local_only(app):
         result=await call_next(request)
         if binding is not None or browser:result.headers['Permissions-Policy']='camera=(), microphone=(), display-capture=(), geolocation=()'
         if browser:
-            result.headers['X-Frame-Options'] = 'DENY'
+            preview = (request.method == 'GET' and result.status_code == 200
+                       and re.fullmatch(r'/api/meetings/[0-9a-f]{32}/minutes/export/pdf', path)
+                       and result.headers.get('content-type') == 'application/pdf'
+                       and result.headers.get('content-disposition', '').startswith('inline;'))
+            result.headers['X-Frame-Options'] = 'SAMEORIGIN' if preview else 'DENY'
+            if preview:
+                result.headers['Content-Security-Policy'] = "frame-ancestors 'self'"
             result.headers['Cache-Control'] = 'no-store'
         result.headers['X-Content-Type-Options']='nosniff'
         result.headers['Referrer-Policy']='no-referrer'

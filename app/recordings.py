@@ -7,6 +7,7 @@ class RecordingStore:
     def __init__(self,store):
         self.store=store;self.root=store.root/'recordings';self.root.mkdir(exist_ok=True)
         self.lock=threading.RLock();self.lifecycle=None
+        self._active_ids = None
 
     def event(self,code,rid,**metrics):
         if self.lifecycle:self.lifecycle.record(code,rid,**metrics)
@@ -38,7 +39,29 @@ class RecordingStore:
             rid=uid();folder=self.root/rid;folder.mkdir()
             session={'id':rid,'mime_type':mime_type,'created':time.time(),'updated':time.time(),
                      'duration':0,'notes':[],'chunk_count':0,'state':'recording'}
-            self.write(folder/'session.json',session);self.event('recording.created',rid);return session
+            self.write(folder/'session.json',session)
+            if self._active_ids is not None:
+                self._active_ids.add(rid)
+            self.event('recording.created',rid);return session
+
+    def companion_candidates(self):
+        with self.lock:
+            if self._active_ids is None:
+                self._active_ids = {path.parent.name for path in self.root.glob('*/session.json')}
+            candidates = []
+            for rid in tuple(self._active_ids):
+                try:
+                    session = self.read(rid)
+                except FileNotFoundError:
+                    self._active_ids.discard(rid)
+                    continue
+                if session['state'] in ('completed', 'discarded') or self.store.one(
+                    'SELECT 1 FROM meetings WHERE id=?', (rid,)
+                ):
+                    self._active_ids.discard(rid)
+                elif session['state'] in ('starting', 'recording', 'paused'):
+                    candidates.append(session)
+            return sorted(candidates, key=lambda item: item['created'], reverse=True)
 
     def list(self):
         with self.lock:

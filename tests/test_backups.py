@@ -273,3 +273,16 @@ backups.restore_backup(*sys.argv[1:])
             assert audio.getframerate() == audio.getnframes() == 16000
             assert audio.getnchannels() == 1
             assert any(audio.readframes(16000))
+
+
+def test_handoff_scrubs_model_key_in_verified_copy_only(tmp_path):
+    source, bundle, restored = (tmp_path / n for n in ('source', 'handoff', 'restored'))
+    store, _, _ = sample(source)
+    create_backup(source, bundle, exclude_model_credentials=True)
+    preview = backups.preview_restore(bundle, restored)
+    assert preview['includes_saved_model_configuration'] and not preview['saved_model_credentials_included']
+    restore_backup(bundle, restored, expected_preview=preview['preview_id'])
+    assert b'PRIVATE-KEY' not in (bundle/'data'/'meetings.sqlite3').read_bytes()
+    with sqlite3.connect(restored/'meetings.sqlite3') as db:
+        assert db.execute("SELECT model,api_key FROM llm_configs WHERE id='profile'").fetchone() == ('model', '')
+    assert store.one("SELECT api_key FROM llm_configs WHERE id='profile'")['api_key'] == 'PRIVATE-KEY'

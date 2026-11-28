@@ -553,7 +553,7 @@ export interface MeetingSummary {
   created: string;
   duration: number;
   revision: number;
-  job?: Job;
+  job?: Pick<Job, "meeting_id" | "state"> | null;
 }
 
 export interface MinutesGenerationStatus {

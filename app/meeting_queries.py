@@ -1,5 +1,7 @@
 """Meeting lookup and presentation shared by feature routes."""
 import json
+import hashlib
+import time
 from fastapi import HTTPException
 from .speaker_labels import with_track_speaker
 from .minutes_templates import MinutesTemplate
@@ -15,6 +17,22 @@ class MeetingQueries:
         if not row:
             raise HTTPException(404, '会议不存在')
         return row
+    def poll_token(self, mid):
+        directory = self.store.directory(mid)
+        session = self.recordings.root / mid
+        files = [directory, directory/'minutes-generation.json', session/'session.json', session/'capture.json']
+        for name in ('meetings.sqlite3', 'lifecycle.sqlite3'):
+            files.extend(self.store.root / (name + suffix) for suffix in ('', '-wal', '-journal'))
+        # Bound the age even for derived state from sources without file notifications.
+        parts = [mid, int(time.monotonic() // 60)]
+        for path in files:
+            try:
+                stat = path.stat()
+                parts.append((stat.st_ino, stat.st_mtime_ns, stat.st_size))
+            except FileNotFoundError:
+                parts.append(None)
+        return hashlib.sha256(repr(parts).encode()).hexdigest()
+
     def active(self, mid):
         return self.store.one("SELECT * FROM jobs WHERE meeting_id=? AND state IN ('running','queued')", (mid,))
     def minutes_template(self, template_id):

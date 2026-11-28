@@ -17,7 +17,7 @@ export interface AppModalsProps {
   searchOpen: boolean;
   meetings: MeetingSummary[];
   onSearchClose: () => void;
-  onSearchHit: (hit: SearchHit) => Promise<void>;
+  onSearchHit: (hit: SearchHit, query?: string) => Promise<void>;
   onManageIndex: () => void;
   onConfigureSearch: () => void;
 

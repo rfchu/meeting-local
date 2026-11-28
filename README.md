@@ -144,3 +144,5 @@ open ~/Library/Caches/cn.seeknow.tingji/Tingji.app
 ## 开源许可
 
 本项目源码采用 MIT 许可。所包含或下载的第三方模型与工具（如 Whisper、Qwen、Pyannote、Sherpa-ONNX、FFmpeg 等）遵循各自的开源许可协议。
+
+交接会议资料时，可在停服后运行 `PYTHONPATH=. .venv/bin/python scripts/manage_backups.py create --data <数据目录> --output <新备份目录> --without-model-credentials`。备份保留模型配置，并清除已保存的模型 API 密钥。接收方恢复后可重新填写密钥。日常灾备默认保留凭据。

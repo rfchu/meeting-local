@@ -37,7 +37,9 @@ def apply_edits(text,edits):
     return text
 
 class LiveCorrections:
-    def __init__(self,store):self.store=store;self.lock=threading.Lock();self.resources=None
+    def __init__(self,store,on_change=None):
+        self.store=store;self.lock=threading.Lock();self.resources=None
+        self.on_change=on_change
     def range(self,rid,aid,index):
         row=self.store.one("SELECT * FROM live_asr_ranges WHERE id=? AND recording_id=? AND engine='qwen' AND state IN ('completed','partial')",(aid,rid))
         if not row:raise ValueError('只能校对已确认并保存的千问结果')
@@ -83,4 +85,5 @@ class LiveCorrections:
             if state=='accepted':
                 db.execute("UPDATE live_corrections SET state='rejected',updated=CURRENT_TIMESTAMP WHERE range_id=? AND segment_index=? AND state='accepted'",(row['range_id'],row['segment_index']))
             db.execute('UPDATE live_corrections SET state=?,updated=CURRENT_TIMESTAMP WHERE id=?',(state,cid))
+        if self.on_change: self.on_change()
         return next(r for r in self.list(rid) if r['id']==cid)

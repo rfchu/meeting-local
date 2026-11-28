@@ -211,3 +211,26 @@ def test_companion_subscription_wakes_on_same_live_event(tmp_path):
             await waiter
             await manager.wait_for_change(rid, 0)  # reconnect behind the current sequence
     asyncio.run(verify())
+
+
+def test_companion_reuses_confirmed_tail_until_results_change(tmp_path, monkeypatch):
+    services = create_app(tmp_path, start_worker=False).state.services
+    recordings, live = services.recordings, services.live_results
+    assert recordings.companion_candidates() == []
+    rid = recordings.create('audio/webm')['id']
+    assert [s['id'] for s in recordings.companion_candidates()] == [rid]
+    calls = []
+    original = live.snapshot
+    def snapshot(*args):
+        calls.append(args)
+        return original(*args)
+    monkeypatch.setattr(live, 'snapshot', snapshot)
+    aid, _ = live.begin(rid,'browser','qwen',0,2,b'sample',{})
+    assert live.subtitle_tail(rid,'qwen','zh') == (None, {})
+    assert live.subtitle_tail(rid,'qwen','zh') == (None, {})
+    segment = {'start':0,'end':2,'text':'sample','source_track':'microphone'}
+    live.partial(aid,[segment],['system'])
+    expected = ((aid,0,segment),{'microphone':2})
+    assert live.subtitle_tail(rid,'qwen','zh') == expected
+    assert live.subtitle_tail(rid,'qwen','zh') == expected
+    assert len(calls) == 2

@@ -34,7 +34,7 @@ import {
 } from "./features/notes/recordingPreferences";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, cloudConfirmation, download } from "./api";
+import { api, APIError, cloudConfirmation, download } from "./api";
 import type {
   Meeting,
   Artifact,
@@ -64,6 +64,7 @@ import Player from "./components/Player";
 import { AppModals } from "./components/AppModals";
 import Modal from "./components/Modal";
 import { IconClipboard, IconLock, IconPin } from "./styles/icons";
+import TranscriptConflict from "./features/transcript/TranscriptConflict";
 import TranscriptView from "./features/transcript/TranscriptView";
 import AnalysisView from "./features/analysis/AnalysisView";
 import MinutesView from "./features/minutes/MinutesView";
@@ -91,7 +92,7 @@ export default function App({
   const listQuery = useQuery({
     queryKey: ["meetings"],
     queryFn: api.meetings,
-    refetchInterval: 2500,
+    refetchInterval: (query) => query.state.data?.some((m) => m.job && ["running", "queued"].includes(m.job.state)) ? 2500 : 15000,
   });
   const envQuery = useQuery({
     queryKey: ["environment"],
@@ -217,6 +218,10 @@ export default function App({
     >(null),
     toastTimer = useRef<number | undefined>(undefined),
     meetingRef = useRef<Meeting | null>(null);
+  const editBase = useRef<Segment[] | null>(null);
+  const saveInFlight = useRef(false);
+  const [saveIssue, setSaveIssue] = useState<"conflict" | "retry" | null>(null);
+  const [mergeTarget, setMergeTarget] = useState<Meeting | null>(null);
   const transcriptGeneration = useRef(0),
     minutesGeneration = useRef(0);
   meetingRef.current = meeting;
@@ -254,7 +259,11 @@ export default function App({
     if (!searchTarget || meeting?.id !== searchTarget.meeting_id) return;
     setRestoredSegment(undefined);
     const timer = window.setTimeout(() => {
-      if (searchTarget.start !== null) seekRef.current?.(searchTarget.start);
+      const anchor = meetingRef.current?.segments.find(
+        (segment) => segment.id === searchTarget.source_segment_ids[0],
+      );
+      const start = anchor?.start ?? searchTarget.start;
+      if (start !== null) seekRef.current?.(start, anchor?.source_track);
       setSearchTarget(null);
     }, 100);
     return () => window.clearTimeout(timer);
@@ -330,7 +339,10 @@ export default function App({
   };
   const saveTranscript = useCallback(async () => {
     const target = meetingRef.current;
-    if (!target || !transcriptDirty || savingTranscript) return;
+    if (!target || !transcriptDirty) return;
+    if (saveIssue === "conflict") throw new Error("请先对比并合并文字稿");
+    if (saveInFlight.current) throw new Error("文字稿正在保存，请稍候");
+    saveInFlight.current = true;
     const generation = transcriptGeneration.current;
     setSavingTranscript(true);
     try {
@@ -355,20 +367,27 @@ export default function App({
             }
           : old,
       );
-      if (transcriptGeneration.current === generation)
+      editBase.current = target.segments;
+      setSaveIssue(null);
+      if (transcriptGeneration.current === generation) {
+        editBase.current = null;
         setTranscriptDirty(false);
+      }
     } catch (error) {
+      setSaveIssue(error instanceof APIError && error.status === 409 ? "conflict" : "retry");
       toast(`保存失败：${(error as Error).message}`);
       throw error;
     } finally {
+      saveInFlight.current = false;
       setSavingTranscript(false);
     }
-  }, [savingTranscript, toast, transcriptDirty]);
+    if (transcriptGeneration.current !== generation) throw new Error("还有正在编辑的文字，请稍候再离开");
+  }, [saveIssue, toast, transcriptDirty]);
   useEffect(() => {
-    if (!transcriptDirty) return;
-    const timer = window.setTimeout(() => void saveTranscript(), 700);
+    if (!transcriptDirty || savingTranscript || saveIssue) return;
+    const timer = window.setTimeout(() => void saveTranscript().catch(() => {}), 700);
     return () => window.clearTimeout(timer);
-  }, [transcriptDirty, meeting?.segments, saveTranscript]);
+  }, [transcriptDirty, savingTranscript, saveIssue, meeting?.segments, saveTranscript]);
 
   const saveMinutes = useCallback(
     async function persist(): Promise<Artifact<MeetingMinutes> | undefined> {
@@ -574,9 +593,20 @@ export default function App({
 
   useEffect(() => {
     if (!meeting) return;
+    let cancelled = false;
+    let pending = false;
+    let token = "";
+    const controller = new AbortController();
+    const busy = meeting.jobs.some(j => ["running", "queued"].includes(j.state))
+      || ["waiting", "running"].includes(meeting.minutes_generation?.state ?? "");
     const poll = window.setInterval(async () => {
+      if (pending || document.hidden) return;
+      pending = true;
       try {
-        const fresh = await api.meeting(meeting.id);
+        const fresh = await api.pollMeeting(meeting.id, busy ? "" : token, controller.signal);
+        if ("unchanged" in fresh) return;
+        token = fresh.poll_token;
+        if (cancelled || meetingRef.current?.id !== fresh.id) return;
         const generated = latestMinutes(fresh),
           previous = latestMinutes(meetingRef.current);
         if (
@@ -591,31 +621,17 @@ export default function App({
           displayMinutes(generated);
         setMeeting((old) => {
           if (!old || old.id !== fresh.id) return old;
-          if (!transcriptDirty && fresh.revision !== old.revision) {
-            return fresh;
-          }
-          return {
-            ...old,
-            review: fresh.review,
-            recording_quality: fresh.recording_quality,
-            flow: fresh.flow,
-            handoff: fresh.handoff,
-            active_minutes_id: fresh.active_minutes_id,
-            minutes_generation: fresh.minutes_generation,
-            notes: fresh.notes,
-            note_todos: fresh.note_todos,
-            jobs: fresh.jobs,
-            artifacts: fresh.artifacts,
-            revisions: fresh.revisions,
-            duration: fresh.duration,
-          };
+          if (fresh.revision < old.revision) return old;
+          if (!editBase.current && !transcriptDirty && fresh.revision > old.revision) return fresh;
+          return { ...fresh, segments: old.segments, revision: old.revision };
         });
       } catch {
         /* next poll retries */
       }
-    }, 2500);
-    return () => window.clearInterval(poll);
-  }, [meeting?.id, transcriptDirty, minutesDirty, savingMinutes]);
+      finally { pending = false; }
+    }, busy ? 2500 : 15000);
+    return () => { cancelled = true; controller.abort(); window.clearInterval(poll); };
+  }, [meeting?.id, meeting?.jobs[0]?.state, meeting?.minutes_generation?.state, transcriptDirty, minutesDirty, savingMinutes]);
 
   const upload = async (file: File) => {
     if (!(await leaveRecordingIfAllowed())) return;
@@ -737,6 +753,7 @@ export default function App({
     }
   };
   const updateSegments = (segments: Segment[]) => {
+    editBase.current ??= meetingRef.current?.segments ?? [];
     transcriptGeneration.current++;
     setMeeting((old) => (old ? { ...old, segments } : old));
     setTranscriptDirty(true);
@@ -1828,9 +1845,17 @@ export default function App({
                     {workspace === "transcript" && (
                       <button
                         className="text-btn"
-                        onClick={() => void saveTranscript()}
+                        onClick={async () => {
+                          if (saveIssue === "conflict") {
+                            try {
+                              const latest = await api.meeting(meeting.id);
+                              if (meetingRef.current?.id === latest.id) setMergeTarget(latest);
+                            } catch (error) { toast((error as Error).message); }
+                          } else await saveTranscript().catch(() => {});
+                        }}
                       >
-                        {savingTranscript
+                        {saveIssue === "conflict" ? "版本冲突 · 对比并合并" :
+                          saveIssue === "retry" ? "保存失败 · 重试" : savingTranscript
                           ? "保存中…"
                           : transcriptDirty
                             ? "正在编辑…"
@@ -2062,19 +2087,34 @@ export default function App({
             </section>
           ))}
       </main>
+      {mergeTarget && meeting?.id === mergeTarget.id && <TranscriptConflict
+        key={mergeTarget.revision} base={editBase.current ?? []} local={meeting.segments} latest={mergeTarget}
+        onClose={() => setMergeTarget(null)} onMerge={(segments) => {
+          editBase.current = mergeTarget.segments;
+          transcriptGeneration.current++;
+          setMeeting({ ...mergeTarget, segments });
+          setMergeTarget(null);
+          setSaveIssue(null);
+          setTranscriptDirty(true);
+        }} />}
       <AppModals
         toastText={toastText}
         searchOpen={searchOpen}
         meetings={listQuery.data || []}
         onSearchClose={shell.closeModal}
-        onSearchHit={async (hit) => {
+        onSearchHit={async (hit, query) => {
           const current = await api.resolveSearch(hit);
           const opened = await openMeeting(current.meeting_id);
           if (!opened) throw new Error("会议未能打开，请重试");
-          await api.resolveSearch(hit);
+          const verified = await api.resolveSearch(hit);
+          const term = query?.trim().toLocaleLowerCase();
+          const match = term && verified.kind === "transcript"
+            ? meetingRef.current?.segments.find(s => verified.source_segment_ids.includes(s.id)
+                && s.text.toLocaleLowerCase().includes(term))
+            : undefined;
           if (current.source_segment_ids.length) setWorkspace("transcript");
           shell.closeModal();
-          setSearchTarget(current);
+          setSearchTarget(match ? { ...verified, source_segment_ids: [match.id] } : verified);
         }}
         onManageIndex={() =>
           void (async () => {

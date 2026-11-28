@@ -154,7 +154,9 @@ class Retrieval:
                     add('transcript:'+segment['id'],'transcript',segment['text'],[segment['id']],
                         segment['start'],segment['end'],translation=translation)
                     continue
-                if group and (size+len(segment['text'])>650 or segment['end']-group[0]['start']>90):flush();group=[];size=0
+                if group and (segment.get('source_track') != group[-1].get('source_track')
+                              or size+len(segment['text'])>650 or segment['end']-group[0]['start']>90):
+                    flush();group=[];size=0
                 group.append(segment);size+=len(segment['text'])
             flush()
             note_rows=db.execute('SELECT * FROM meeting_notes WHERE meeting_id=?',(mid,)).fetchall()

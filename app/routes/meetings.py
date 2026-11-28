@@ -119,11 +119,20 @@ def register_routes(app,services:ApplicationServices):
 
 
     @app.get('/api/meetings')
-    def list_meetings():
+    def list_meetings(compact:bool=False):
         rows=store.all('SELECT id,title,filename,created,duration,revision FROM meetings ORDER BY created DESC,rowid DESC')
         organization=meeting_library.entries(store.root)
         for row in rows: row['library']=organization.get(row['id'])
-        for row in rows: row['job']=store.one('SELECT * FROM jobs WHERE meeting_id=? ORDER BY created DESC,rowid DESC LIMIT 1',(row['id'],))
+        columns = 'jobs.meeting_id,jobs.state' if compact else 'jobs.*'
+        recent = store.all(f'''
+            SELECT {columns} FROM jobs JOIN (
+                SELECT rowid AS job_row, ROW_NUMBER() OVER (
+                    PARTITION BY meeting_id ORDER BY created DESC, rowid DESC
+                ) AS position FROM jobs
+            ) ranked ON ranked.job_row=jobs.rowid WHERE ranked.position=1
+        ''')
+        jobs = {job['meeting_id']: job for job in recent}
+        for row in rows: row['job'] = jobs.get(row['id'])
         return rows
 
 
@@ -150,7 +159,16 @@ def register_routes(app,services:ApplicationServices):
 
 
     @app.get('/api/meetings/{mid}')
-    def detail(mid:str): return decorated(meeting(mid))
+    def detail(mid:str, poll_token:str|None=Query(default=None,max_length=64)):
+        if poll_token is None:
+            return decorated(meeting(mid))
+        try:
+            current = services.meetings.poll_token(mid)
+        except ValueError:
+            raise HTTPException(404, '会议不存在')
+        if current == poll_token:
+            return {'unchanged': True}
+        return dict(decorated(meeting(mid)), poll_token=current)
 
 
     @app.patch('/api/meetings/{mid}')
@@ -425,6 +443,7 @@ def register_routes(app,services:ApplicationServices):
             for table in ['minutes_deliveries','minutes_task_bindings','meeting_task_links','minutes_selection','meeting_briefs','attention_reviews','meeting_reviews','note_todos','retrieval_units','meeting_notes','artifacts','revisions','jobs','meetings']:
                 key='id' if table=='meetings' else 'meeting_id'
                 db.execute(f'DELETE FROM {table} WHERE {key}=?',(mid,))
+        live_results.invalidate_subtitles()
         for qjid in qa_jobs:shutil.rmtree(store.root/'job-work'/qjid,ignore_errors=True)
         shutil.rmtree(store.directory(mid),ignore_errors=True)
         return {'ok':True}

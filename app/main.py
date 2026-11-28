@@ -74,7 +74,7 @@ def _create_app(data_dir=None,start_worker=True):
     lifecycle.observer=recording_runtime.observe
     recording_validation=RecordingValidation(store.root,recordings,native_capture,recording_runtime)
     live_results=LiveResults(store,recordings)
-    live_corrections=LiveCorrections(store)
+    live_corrections=LiveCorrections(store,live_results.invalidate_subtitles)
     resources=ResourceScheduler()
     live_asr_lock=ResourceGate(resources)
     worker.resources=resources

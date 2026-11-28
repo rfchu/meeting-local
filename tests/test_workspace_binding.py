@@ -110,3 +110,42 @@ def test_browser_ticket_grants_meeting_access_without_recording_control(tmp_path
         assert browser.post('/api/meetings', headers={'Origin': redemption['Origin']}).status_code == 422
         assert browser.post('/api/meetings').status_code == 403
         assert browser.get('/api/runtime/workspace-mode', headers=native).status_code == 200
+        from app.minutes import MeetingMinutes
+        mid = 'a' * 32
+        store = app.state.store
+        store.execute('INSERT INTO meetings(id,title,filename) VALUES(?,?,?)',(mid,'sample','sample.wav'))
+        store.execute('INSERT INTO artifacts(id,meeting_id,revision,kind,payload,provenance) VALUES(?,?,0,?,?,?)',
+                      ('draft',mid,'meeting_minutes',MeetingMinutes(title='sample').model_dump_json(),'{}'))
+        path = f'/api/meetings/{mid}/minutes/export/pdf?artifact_id=draft'
+        pdf = browser.get(path + '&inline=true')
+        assert pdf.status_code == 200 and pdf.content.startswith(b'%PDF')
+        assert pdf.headers['x-frame-options'] == 'SAMEORIGIN'
+        assert pdf.headers['content-security-policy'] == "frame-ancestors 'self'"
+        assert browser.get(path).headers['x-frame-options'] == 'DENY'
+        assert browser.get('/api/meetings').headers['x-frame-options'] == 'DENY'
+
+
+def test_detail_poll_skips_decoration_and_observes_cross_client_write(pair):
+    app,_,client,_=pair
+    mid='c'*32
+    store=app.state.store
+    store.execute('INSERT INTO meetings(id,title,filename) VALUES(?,?,?)',(mid,'first','sample.wav'))
+    path='/api/meetings/'+mid
+    initial=client.get(path,params={'poll_token':''}).json()
+    token=initial['poll_token']
+    assert initial['title']=='first'
+    assert client.get(path,params={'poll_token':token}).json()=={'unchanged':True}
+    store.execute("UPDATE meetings SET title='second' WHERE id=?",(mid,))
+    updated=client.get(path,params={'poll_token':token}).json()
+    assert updated['title']=='second' and updated['poll_token']!=token
+
+
+def test_library_compact_jobs_preserve_latest_order(pair):
+    app,_,client,_=pair
+    mid='d'*32
+    store=app.state.store
+    store.execute("INSERT INTO meetings(id,title,filename) VALUES(?,?,?)",(mid,'sample','sample.wav'))
+    for jid,state in (('one','completed'),('two','running')):
+        store.execute('INSERT INTO jobs(id,meeting_id,state,created,config) VALUES(?,?,?,?,?)',(jid,mid,state,'2026-11-01','{}'))
+    assert client.get('/api/meetings?compact=true').json()[0]['job']=={'meeting_id':mid,'state':'running'}
+    assert client.get('/api/meetings').json()[0]['job']['id']=='two'

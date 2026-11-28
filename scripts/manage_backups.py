@@ -14,6 +14,7 @@ def main():
     create=actions.add_parser('create',help='服务停止后备份数据目录')
     create.add_argument('--data',default=str(paths.data))
     create.add_argument('--output',default=None)
+    create.add_argument('--without-model-credentials',action='store_true',help='交接时清除备份中已保存的模型 API 密钥')
     for name in ('verify','drill','preview','restore'):
         child=actions.add_parser(name);child.add_argument('backup')
         if name in ('preview','restore'):child.add_argument('--target',required=True)
@@ -25,7 +26,8 @@ def main():
         elif args.action=='create':
             output=Path(args.output or paths.backups/(time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8]))
             revision=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,capture_output=True,text=True,timeout=3)
-            result=create_backup(args.data,output,revision.stdout.strip() if revision.returncode==0 else None)
+            result=create_backup(args.data,output,revision.stdout.strip() if revision.returncode==0 else None,
+                                 exclude_model_credentials=args.without_model_credentials)
             result['backup_directory']=str(output.resolve())
         elif args.action=='verify':result=verify_backup(args.backup)
         elif args.action=='preview':result=preview_restore(args.backup,args.target)

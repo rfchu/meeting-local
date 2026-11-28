@@ -1,5 +1,5 @@
 """Durable, range-bound live ASR attempts and immutable fast-completion plans."""
-import hashlib,json,math,time
+import hashlib,json,math,time,threading
 from .db import uid,encode
 from .languages import identity_language, source_language
 
@@ -23,7 +23,30 @@ def plan_ranges(rows,duration):
     return reused,gaps
 
 class LiveResults:
-    def __init__(self,store,recordings):self.store=store;self.recordings=recordings
+    def __init__(self,store,recordings):
+        self.store=store;self.recordings=recordings
+        self._subtitle_lock = threading.Lock()
+        self._subtitle_key = None
+        self._subtitle_result = None
+
+    def invalidate_subtitles(self):
+        with self._subtitle_lock:
+            self._subtitle_key = None
+
+    def subtitle_tail(self, rid, engine, language):
+        key = (rid, engine, language)
+        with self._subtitle_lock:
+            if self._subtitle_key != key:
+                latest, ends = None, {}
+                for row in self.snapshot(rid, engine, language):
+                    for index, segment in enumerate(row['segments']):
+                        track = segment.get('source_track')
+                        ends[track] = max(ends.get(track, 0), segment['end'])
+                        if latest is None or segment['end'] > latest[2]['end']:
+                            latest = (row.get('id'), index, segment)
+                self._subtitle_key, self._subtitle_result = key, (latest, ends)
+            return self._subtitle_result
+
     def check_session(self,rid,source):
         session=self.recordings.read(rid)
         actual='native' if session.get('source')=='macos' else 'browser'
@@ -50,11 +73,14 @@ class LiveResults:
         return aid,None
     def complete(self,aid,segments):
         self.store.execute("UPDATE live_asr_ranges SET state='completed',segments=?,error='',updated=CURRENT_TIMESTAMP WHERE id=?",(encode(segments),aid))
+        self.invalidate_subtitles()
     def partial(self,aid,segments,failed_tracks):
         self.store.execute("UPDATE live_asr_ranges SET state='partial',segments=?,error=?,updated=CURRENT_TIMESTAMP WHERE id=?",
                            (encode(segments),encode(failed_tracks),aid))
+        self.invalidate_subtitles()
     def preview(self,aid):
         self.store.execute("UPDATE live_asr_ranges SET state='preview',error='',updated=CURRENT_TIMESTAMP WHERE id=?",(aid,))
+        self.invalidate_subtitles()
     def fail(self,aid,error):
         with self.store.connect() as db:
             changed=db.execute("UPDATE live_asr_ranges SET state='failed',error=?,updated=CURRENT_TIMESTAMP WHERE id=? AND state='running'",(str(error)[:1000],aid)).rowcount

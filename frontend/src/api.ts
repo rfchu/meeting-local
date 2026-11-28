@@ -403,7 +403,7 @@ export const api = {
     group_kind?: "project" | "customer" | "series";
     archived?: boolean;
   }) => request<{ updated: number }>("/meeting-library", json("PUT", body)),
-  meetings: () => request<MeetingSummary[]>("/meetings"),
+  meetings: () => request<MeetingSummary[]>("/meetings?compact=true"),
   privateQualitySamples: () =>
     request<
       import("./features/management/QualitySamplesPanel").PrivateQualityInventory
@@ -908,6 +908,10 @@ export const api = {
       json("POST", { chunk_count: count }),
     ),
   meeting: (id: string) => request<Meeting>(`/meetings/${id}`),
+  pollMeeting: (id: string, token: string, signal: AbortSignal) =>
+    request<(Meeting & { poll_token: string }) | { unchanged: true }>(
+      `/meetings/${id}?poll_token=${encodeURIComponent(token)}`, { signal },
+    ),
   confirmReview: (
     id: string,
     step: ReviewStep,

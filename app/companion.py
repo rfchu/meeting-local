@@ -18,7 +18,7 @@ def snapshot(services, mode, rid=None):
     else:
         active = []
         uncertain = []
-        for row in services.recordings.list():
+        for row in services.recordings.companion_candidates():
             if row['state'] not in ('starting', 'recording', 'paused'):
                 continue
             try:
@@ -75,15 +75,7 @@ def subtitles(services, rid, engine, bilingual):
     if live and live['status'] == 'stopped':
         live = None
     partial = json.loads(live['partial']) if live else {}
-    rows = services.live_results.snapshot(rid, engine, hint)
-    confirmed = [(row.get('id'), index, segment) for row in rows
-                 for index, segment in enumerate(row['segments'])]
-    latest = max(confirmed, key=lambda item: item[2]['end'], default=None)
-    # A final can be stored just before the supervisor clears its preview checkpoint.
-    track_ends = {}
-    for _, _, source in confirmed:
-        track = source.get('source_track')
-        track_ends[track] = max(track_ends.get(track, 0), source['end'])
+    latest, track_ends = services.live_results.subtitle_tail(rid, engine, hint)
     drafts = []
     for part in partial.get('tracks') or [partial]:
         if not part.get('text') or part.get('end', 0) <= track_ends.get(part.get('source_track'), 0):

@@ -10,6 +10,15 @@ from app.main import create_app
 def test_http_contract_matches_pre_split_v22(tmp_path):
     app=create_app(tmp_path/'contract',start_worker=False)
     schema=app.openapi()
+    # Compact library rows and conditional detail polling are opt-in.
+    library = schema['paths']['/api/meetings']['get']
+    [compact] = library.pop('parameters')
+    assert compact['name'] == 'compact' and not compact['required'] and compact['schema']['default'] is False
+    assert library['responses'].pop('422')['description'] == 'Validation Error'
+    params = schema['paths']['/api/meetings/{mid}']['get']['parameters']
+    token = next(param for param in params if param['name'] == 'poll_token')
+    assert not token['required'] and token['in'] == 'query'
+    params.remove(token)
     # Language choices are additive. Keep checking the historical contract without them.
     for definition in schema['components']['schemas'].values():
         for name in ('source_language','output_language'):

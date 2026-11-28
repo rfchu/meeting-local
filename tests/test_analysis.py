@@ -400,3 +400,19 @@ def test_minutes_citations_distinguish_tracks_without_overwriting_confirmed_spea
     assert '00:08 线上发言' in markdown
     assert '00:08 现场发言' in markdown
     assert '00:09 小陈' in markdown
+
+
+def test_legacy_model_discovery_uses_non_redirecting_transport(monkeypatch):
+    import io
+    import urllib.request
+    from types import SimpleNamespace
+    from app.analysis import LMStudioProvider
+    from scripts.lmstudio_analyze import NoRedirect
+    handlers = []
+    def opener(*args):
+        handlers.extend(args)
+        return SimpleNamespace(open=lambda req,timeout:io.BytesIO(b'{"data":[{"id":"sample"}]}'))
+    monkeypatch.setattr(urllib.request,'build_opener',opener)
+    monkeypatch.setenv('LM_API_TOKEN','fixture')
+    assert LMStudioProvider().models()==['sample']
+    assert any(isinstance(handler,NoRedirect) for handler in handlers)
