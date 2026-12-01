@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .readiness-heading h3,
 .guide-heading h2 {
@@ -34,7 +34,7 @@
   border-radius: 12px;
 }
 .readiness-grid article p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--muted);
   margin: 8px 0;
@@ -77,12 +77,12 @@
 @media (max-width: 720px) {
   .readiness-grid {
     grid-template-columns: 1fr;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .readiness-heading {
     flex-direction: column;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--space-3);
   }
 }
 .guide-heading {
@@ -131,7 +131,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   border-top: 1px solid var(--line);
   margin-top: 24px;
   padding-top: 20px;
@@ -152,7 +152,7 @@
 }
 .sample-source-list label,
 .sample-section small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .sample-section .text-btn {
@@ -183,7 +183,7 @@
   flex-wrap: wrap;
   padding: 12px 32px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .recording-session-strip strong {
   color: var(--text, #263752);
@@ -211,7 +211,7 @@
   }
   .readiness-grid {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: var(--space-2);
     margin-top: 16px;
   }
   .readiness-grid article {
@@ -222,7 +222,7 @@
   }
   .recording-workbench .recording-view-tabs {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     padding: 0 16px 12px;
   }
   .recording-view-tabs [aria-pressed="true"] {
@@ -243,7 +243,7 @@
     grid-template-columns: 1fr;
   }
   .guide-heading {
-    gap: 8px;
+    gap: var(--space-2);
   }
   .guide-heading h2 {
     font-size: 19px;

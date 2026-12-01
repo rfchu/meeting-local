@@ -121,8 +121,8 @@
 
 /* Notes & Synthesis */
 .note-row .note-bubble {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
   border-left: 3px solid #3b82f6;
   border-radius: 8px;
   padding: 0.75rem 1rem;
@@ -143,19 +143,19 @@
 
 .note-speaker-hint {
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .raw-note-body {
   font-size: 0.95rem;
   font-weight: 500;
-  color: #0f172a;
+  color: var(--ink);
 }
 
 .synthesis-skeleton {
   margin-top: 0.5rem;
   font-size: 0.8rem;
-  color: #64748b;
+  color: var(--muted);
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -353,7 +353,7 @@
 
 .chip-btn-accept {
   background: #3b82f6;
-  color: #ffffff;
+  color: var(--surface-card);
 }
 
 .chip-btn-accept:hover {
@@ -362,7 +362,7 @@
 
 .chip-btn-dismiss {
   background: rgba(0, 0, 0, 0.08);
-  color: #475569;
+  color: var(--ink-secondary);
 }
 
 .chip-btn-dismiss:hover {
@@ -435,7 +435,7 @@
 
 .quick-submit-btn {
   background: #3b82f6;
-  color: #ffffff;
+  color: var(--surface-card);
   border: none;
   border-radius: 8px;
   padding: 0.6rem 1.1rem;
@@ -498,7 +498,7 @@
 }
 
 .count-tag {
-  background: #e2e8f0;
+  background: var(--border-subtle);
   color: #334155;
   font-size: 0.7rem;
   padding: 1px 6px;
@@ -508,7 +508,7 @@
 
 .empty-hint {
   font-size: 0.8rem;
-  color: #94a3b8;
+  color: var(--ink-subtle);
   font-style: italic;
   padding: 0.4rem 0;
 }
@@ -523,8 +523,8 @@
 }
 
 .sidebar-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   padding: 0.5rem 0.65rem;
   cursor: pointer;
@@ -558,7 +558,7 @@
 .card-time {
   font-size: 0.72rem;
   font-family: ui-monospace, SFMono-Regular, monospace;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .card-speaker,

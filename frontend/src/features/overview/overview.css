@@ -8,7 +8,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .overview-heading h3 {
   margin: 0;
@@ -25,7 +25,7 @@
 }
 .overview-status,
 .overview-provider {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin: 12px 0 0;
   line-height: 1.6;
@@ -37,7 +37,7 @@
 .overview-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   margin: 12px 0;
   color: var(--muted);
@@ -60,14 +60,14 @@
   line-height: 1.8;
 }
 .overview-empty strong {
-  font-size: 16px;
+  font-size: var(--text-lg);
   color: var(--text, #263752);
 }
 .overview-empty small {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .overview-group h4 {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin: 18px 0 8px;
   font-weight: 600;
@@ -85,7 +85,7 @@
   border-color: #e1c17a;
 }
 .overview-item p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.8;
   margin: 0;
   overflow-wrap: anywhere;
@@ -114,18 +114,18 @@
   background: #f7f9fc;
 }
 .overview-evidence p {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .overview-history-label,
 .overview-ignored {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin: 12px 0;
 }
 .recording-workbench .workbench-history-wrapper .recording-view-tabs {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 0 32px 12px;
 }
 .recording-view-tabs [aria-pressed="true"] {
@@ -215,7 +215,7 @@
 .recording-workbench.focus-mode .workbench-topbar > div:first-child {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 .recording-workbench.focus-mode .workbench-topbar .eyebrow {
@@ -234,7 +234,7 @@
 @media (max-width: 850px) {
   .recording-workbench.focus-mode .workbench-topbar {
     padding: 10px 16px;
-    gap: 12px;
+    gap: var(--space-3);
   }
 }
 /* Keep the editor and overview above the status footer in short, narrow windows. */
@@ -330,12 +330,12 @@
 }
 .overview-item-main {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
 }
 .overview-item-main p {
   flex: 1;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.7;
   color: #263752;
 }
@@ -369,7 +369,7 @@
     gap: 6px;
   }
   .overview-heading h3 {
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .overview-heading small {
     font-size: var(--text-xs);
@@ -447,7 +447,7 @@
   flex-basis: calc(100% - 9rem);
 }
 .overview-locate {
-  font-size: 12px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 .recording-workbench .overview-item:not(.stale) {
@@ -465,7 +465,7 @@
 }
 .overview-mode-tabs button {
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .overview-mode-tabs [aria-pressed="true"] {
   background: #f0e3db;
@@ -494,7 +494,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   text-align: start;
   border: 0;
@@ -520,7 +520,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding-block: 8px;
   border-bottom: 1px solid var(--line);
 }
@@ -538,7 +538,7 @@
 .overview-fishbone ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 8px;
+  gap: var(--space-2);
   padding: 0;
   list-style: none;
 }

@@ -1,8 +1,8 @@
 /* During capture, meeting content fills the space between the controls and status. */
 .recording-workbench[open].focus-mode {
-  --workbench-paper: #fcfaf8;
-  --workbench-rule: #e7e0da;
-  --workbench-accent: #97513c;
+  --workbench-paper: var(--surface-card);
+  --workbench-rule: var(--line);
+  --workbench-accent: var(--accent);
   background: var(--workbench-paper);
 }
 
@@ -43,7 +43,7 @@
 .workbench-menu > div {
   inset-inline-end: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .recording-workbench[open].focus-mode .workbench-history-wrapper:not(.ended) {
@@ -61,9 +61,9 @@
 .recording-workbench.focus-mode
   .recording-view-tabs
   button[aria-pressed="true"] {
-  background: #f0e3db;
-  color: #633525;
-  border-color: #e3d1c6;
+  background: var(--soft);
+  color: var(--accent-hover);
+  border-color: var(--accent-border);
 }
 
 .recording-workbench.focus-mode
@@ -166,9 +166,9 @@
 
 .workbench-subtitle {
   align-items: start;
-  background: #363333;
-  color: #fffaf6;
-  font-size: 13px;
+  background: var(--surface-inverse);
+  color: var(--ink-inverse);
+  font-size: var(--text-sm);
 }
 
 .workbench-subtitle > div {
@@ -185,7 +185,10 @@
   margin: 0;
 }
 
+.workbench-subtitle p { color: inherit; }
+
 .workbench-subtitle button {
+  background: transparent;
   color: inherit;
   white-space: nowrap;
 }
@@ -194,8 +197,8 @@
   flex-wrap: wrap;
   border-top: 1px solid var(--workbench-rule);
   background: var(--workbench-paper);
-  color: #55504c;
-  font-size: 12px;
+  color: var(--ink-secondary);
+  font-size: var(--text-xs);
 }
 .workbench-status > span {
   max-width: min(35vw, 300px);
@@ -222,28 +225,28 @@
 
 .recording-workbench .overview-timeline .overview-group[data-kind="topic"] {
   padding: 8px 12px;
-  background: #f6e8df;
-  border-inline-start: 3px solid #b16c51;
+  background: var(--soft);
+  border-inline-start: 3px solid var(--accent);
   margin-block: 8px;
 }
 
 .overview-timeline .overview-kind {
   flex: 0 0 auto;
   padding: 3px 7px;
-  color: #633525;
-  background: #f0e3db;
+  color: var(--accent-hover);
+  background: var(--soft);
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
 }
 
 .overview-timeline .overview-locate,
 .overview-past-topics time {
-  color: #97513c;
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 .overview-past-topics {
   margin-top: 14px;
-  border-top: 1px solid #e7e0da;
+  border-top: 1px solid var(--line);
   padding-top: 8px;
 }
 .overview-past-topics button {
@@ -265,7 +268,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .live-transcript-shorthand .quick-input {

@@ -9,7 +9,7 @@
   --ink: #202733;
   --ink-secondary: #475569;
   --muted: #64748b;
-  --ink-subtle: #94a3b8;
+  --ink-subtle: #586a80;
 
   /* Borders & Dividers */
   --line: #e6e9ee;
@@ -22,10 +22,10 @@
   --soft: #edf1ff;
 
   /* Semantic Status */
-  --status-success: #16a34a;
+  --status-success: #187046;
   --status-success-bg: #f0fdf4;
   --status-success-border: #bbf7d0;
-  --status-warn: #d97706;
+  --status-warn: #96520a;
   --status-warn-bg: #fffbeb;
   --status-warn-border: #fde68a;
   --status-danger: #dc2626;
@@ -37,6 +37,19 @@
 
   /* Legacy alias preserved for compatibility */
   --bg: var(--surface-canvas);
+
+  --surface-hover: #eff3fe;
+  --accent-border: #b7c7f3;
+  --focus-ring: #405ecb;
+  --surface-inverse: #242e40;
+  --ink-inverse: #fff;
+  --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
 
   /* Typography Scale (5 canonical steps) */
   --text-xs: 12px;

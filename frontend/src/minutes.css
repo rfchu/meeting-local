@@ -39,7 +39,7 @@
   padding: 4px 10px;
   border-radius: var(--radius-pill);
   background: #eef2ff;
-  color: #365ce6;
+  color: var(--accent);
   font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -104,7 +104,7 @@
   border-radius: 8px;
 }
 .minutes-section-overview textarea {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
 }
 .minutes-section-head button {
@@ -121,7 +121,7 @@
 }
 .minutes-item-tools {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 .minutes-item-tools input {
@@ -281,7 +281,7 @@
 .minutes-generation-settings > p {
   margin: 0 20px 14px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.7;
 }
 .minutes-advanced {
@@ -291,18 +291,18 @@
 .minutes-advanced > summary {
   cursor: pointer;
   color: #435375;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .minutes-advanced > label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 14px 18px 0 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   flex-wrap: wrap;
 }
 .minutes-advanced p {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   line-height: 1.7;
 }
@@ -354,7 +354,7 @@ fieldset.minutes-document:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   flex-wrap: wrap;
   padding: 12px 16px;
   background: #f5f7fc;
@@ -363,19 +363,19 @@ fieldset.minutes-document:disabled {
 }
 .minutes-diff-toolbar p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .minutes-diff-toolbar label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 .minutes-diff-help,
 .minutes-version-description {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.7;
 }
 .minutes-diff-row {
@@ -383,7 +383,7 @@ fieldset.minutes-document:disabled {
   border-radius: 6px;
   margin: 8px 0;
   line-height: 1.7;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .minutes-diff-row p {
   margin: 0;
@@ -417,8 +417,8 @@ fieldset.minutes-document:disabled {
   margin-top: 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 12px;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
 }
 .minutes-version-toolbar select[aria-label="纪要版本"] {
   max-width: min(420px, 75vw);
@@ -438,7 +438,7 @@ fieldset.minutes-document:disabled {
   padding: 14px 16px;
   cursor: pointer;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .minutes-version-options {
   margin: 0 20px 12px;
@@ -460,7 +460,7 @@ fieldset.minutes-document:disabled {
 }
 .minutes-delivery p,
 .minutes-delivery label {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.7;
 }
 .delivery-row {
@@ -487,12 +487,12 @@ fieldset.minutes-document:disabled {
 }
 .candidate-fold > summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .task-live-badge {
   display: block;
   color: var(--accent, #3159a8);
-  font-size: 12px;
+  font-size: var(--text-xs);
   margin: 8px 0;
 }
 .minutes-basic-info {
@@ -503,7 +503,7 @@ fieldset.minutes-document:disabled {
 .minutes-basic-info > summary {
   cursor: pointer;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .minutes-basic-info .minutes-meta {
   border-bottom: 0;
@@ -531,7 +531,7 @@ fieldset.minutes-document:disabled {
 .interview-item label {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   margin: 10px 0;
 }
 .interview-item textarea,
@@ -539,7 +539,7 @@ fieldset.minutes-document:disabled {
   border-color: var(--line);
 }
 .interview-evidence summary {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   cursor: pointer;
 }
@@ -547,19 +547,19 @@ fieldset.minutes-document:disabled {
   margin: 12px 0;
   padding-left: 14px;
   border-left: 2px solid var(--line);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.8;
 }
 .interview-coverage {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .interview-coverage span,
 .interview-hint {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.8;
 }
 .interview-context-card {
@@ -569,7 +569,7 @@ fieldset.minutes-document:disabled {
   flex-wrap: wrap;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .interview-context-card span {
   color: var(--muted);
@@ -582,7 +582,7 @@ fieldset.minutes-document:disabled {
   flex-wrap: wrap;
   gap: 6px 16px;
   padding: 8px 20px 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .interview-role-settings details {
   flex: 1;
