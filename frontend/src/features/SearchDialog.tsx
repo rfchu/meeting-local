@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Modal from "../components/Modal";
 import { api } from "../api";
 import type { MeetingSummary } from "../types";
@@ -73,6 +73,10 @@ export default function SearchDialog({
 }) {
   const [qaReady, setQaReady] = useState(false);
   const [view, setView] = useState<"search" | "qa">("search");
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (view === "search") searchInput.current?.focus({ preventScroll: true });
+  }, [view]);
   const [query, setQuery] = useState(""),
     [mode, setMode] = useState("keyword"),
     [meetingId, setMeetingId] = useState(""),
@@ -128,7 +132,7 @@ export default function SearchDialog({
       setSearched(true);
     });
   return (
-    <Modal onClose={onClose} className="search-dialog">
+    <Modal onClose={onClose} className="search-dialog" ariaLabel="跨会议资料">
       <div className="search-heading">
         <div>
           <small>本机会议资料库</small>
@@ -176,6 +180,7 @@ export default function SearchDialog({
           >
             <div className="library-query">
               <input
+                ref={searchInput}
                 aria-label="搜索会议资料"
                 value={query}
                 maxLength={500}

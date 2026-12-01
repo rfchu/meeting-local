@@ -624,6 +624,11 @@ export const api = {
         microphone_only: microphoneOnly,
       }),
     ),
+  recordingCaption: (id: string, signal: AbortSignal) =>
+    request<{ snapshot: {
+      recording_id?: string; phase: string; duration_seconds?: number;
+      lines: string[]; drafts?: { text: string }[]; can_recover_control?: boolean;
+    } }>(`/runtime/companion?mode=original&rid=${encodeURIComponent(id)}`, { signal }),
   nativeStatus: (id: string, signal?: AbortSignal) =>
     request<NativeCaptureStatus>(`/native-capture/${id}`, {
       signal: signal

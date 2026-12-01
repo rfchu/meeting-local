@@ -134,6 +134,13 @@ export function useRecordingController({
 
   const flushPreparationSave = useCallback(
     async (notifySuccess = false): Promise<boolean> => {
+      if (stateRef.current === "failed") {
+        await bufferQueueRef.current.catch(() => {});
+        if (failedChunksRef.current.length || localSaveFailedRef.current) {
+          toast("仍有录音分段或简记未暂存，请先重试保存");
+          return false;
+        }
+      }
       if (stateRef.current === "requesting") {
         toast("正在启动录音通道，请稍候…");
         return false;
@@ -1111,6 +1118,8 @@ export function useRecordingController({
     if (!session) return;
     try {
       await bufferQueueRef.current.catch(() => {});
+      // Until the final metadata write succeeds, this page owns the recovery data.
+      localSaveFailedRef.current = true;
       for (const chunk of failedChunksRef.current)
         await bufferRecording(session, chunk.index, chunk.blob);
       failedChunksRef.current = [];
@@ -1181,7 +1190,7 @@ export function useRecordingController({
     } catch (error) {
       setState("failed");
       stateRef.current = "failed";
-      toast(`录音已保留，请重试完成保存：${(error as Error).message}`);
+      setSaveStatus(`完成保存失败：${(error as Error).message}`);
     } finally {
       finishing.current = false;
     }

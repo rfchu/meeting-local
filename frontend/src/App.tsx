@@ -71,7 +71,8 @@ import MinutesView from "./features/minutes/MinutesView";
 import NotesView from "./features/notes/NotesView";
 import { UnifiedTimeline } from "./features/copilot/UnifiedTimeline";
 import RecordingDialog from "./features/notes/RecordingDialog";
-import { recoverableRecordings } from "./features/notes/recordingBuffer";
+import { homeRecordingAction } from "./features/notes/homeRecordingAction";
+import { recoveryInventorySnapshot } from "./features/notes/recordingBuffer";
 import type { SearchHit } from "./features/SearchDialog";
 import { UNIFIED_MANAGEMENT_LABEL, useAppShell } from "./shell/useAppShell";
 
@@ -185,10 +186,20 @@ export default function App({
     [toastText, setToastText] = useState("");
   const recoveryQuery = useQuery({
     queryKey: ["recording-recoveries"],
-    queryFn: recoverableRecordings,
+    queryFn: recoveryInventorySnapshot,
     refetchInterval: 30000,
-    enabled: !shell.recordingLocked,
+    enabled: !browserWorkspace && !shell.recordingLocked,
   });
+  const homeAction = homeRecordingAction(recoveryQuery.data);
+  const openHomeRecording = () => {
+    switch (homeAction.kind) {
+      case "start": return shell.openRecording();
+      case "resume": return shell.openModal({ kind: "companion", id: homeAction.id });
+      case "recover": return shell.openManagement("recovery");
+      case "inspect": return shell.openManagement("overview");
+      case "loading": return;
+    }
+  };
   const [transcriptionLanguage, setTranscriptionLanguage] =
     useState<TranscriptionLanguage>("auto");
   const experimentalTranscription = transcriptionLanguage === "ja";
@@ -264,6 +275,10 @@ export default function App({
       );
       const start = anchor?.start ?? searchTarget.start;
       if (start !== null) seekRef.current?.(start, anchor?.source_track);
+      const row = anchor && document.querySelector<HTMLElement>(
+        `.transcript-card[data-id="${CSS.escape(anchor.id)}"]`,
+      );
+      (row ?? document.getElementById("current-meeting-heading"))?.focus({ preventScroll: true });
       setSearchTarget(null);
     }, 100);
     return () => window.clearTimeout(timer);
@@ -1004,7 +1019,9 @@ export default function App({
         uploading={uploading}
         onSelect={(id) => void openMeeting(id)}
         onUpload={(file) => void upload(file)}
-        onRecord={browserWorkspace ? undefined : () => shell.openRecording()}
+        onRecord={browserWorkspace ? undefined : openHomeRecording}
+        recordLabel={homeAction.label}
+        recordPending={homeAction.kind === "loading"}
         onManage={
           browserWorkspace
             ? undefined
@@ -1026,7 +1043,7 @@ export default function App({
                 );
           })()
         }
-        recoveryCount={recordingRecoveryCount(recoveryQuery.data || [])}
+        recoveryCount={recordingRecoveryCount(recoveryQuery.data?.sessions || [])}
       />
       <main>
         {browserWorkspace && sessionExpired && (
@@ -1095,7 +1112,7 @@ export default function App({
         )}
         {!browserWorkspace && shell.route.kind === "management" && (
           <RuntimeManagement
-            recoveryCount={recordingRecoveryCount(recoveryQuery.data || [])}
+            recoveryCount={recordingRecoveryCount(recoveryQuery.data?.sessions || [])}
             recoveryEngine={engine === "qwen" ? "qwen" : "whisper"}
             onRecoveryComplete={async (id, options) => {
               await completeRecording(id, options);
@@ -1154,35 +1171,21 @@ export default function App({
           />
         )}
         {shell.route.kind === "meeting" &&
-          !meeting &&
-          !!recordingRecoveryCount(recoveryQuery.data || []) && (
-            <section
-              className="recording-recovery-banner"
-              aria-label="录音恢复提醒"
-            >
-              <span>
-                发现 {recordingRecoveryCount(recoveryQuery.data || [])}{" "}
-                条录音会话待检查，请核对已保存内容。
-              </span>
-              <button onClick={() => shell.openManagement("recovery")}>
-                前往{UNIFIED_MANAGEMENT_LABEL}查看
-              </button>
-            </section>
-          )}
-        {shell.route.kind === "meeting" &&
           (!meeting ? (
             <Welcome
               onUpload={(file) => void upload(file)}
               onRecord={
-                browserWorkspace ? undefined : () => shell.openRecording()
+                browserWorkspace ? undefined : openHomeRecording
               }
+              recordingAction={homeAction}
+              onNewRecording={() => shell.openRecording()}
             />
           ) : (
             <section id="detail">
               <header className="meeting-header">
                 <div className="meeting-header-top">
                   <div className="meeting-title-group">
-                    <h1>{meeting.title}</h1>
+                    <h1 id="current-meeting-heading" tabIndex={-1}>{meeting.title}</h1>
                     {meeting.revision ? (
                       <span className="meeting-meta-pill">
                         v{meeting.revision}
@@ -2229,9 +2232,12 @@ export default function App({
 }
 
 function Welcome({
+  recordingAction, onNewRecording,
   onUpload,
   onRecord,
 }: {
+  recordingAction: ReturnType<typeof homeRecordingAction>;
+  onNewRecording: () => void;
   onUpload: (file: File) => void;
   onRecord?: () => void;
 }) {
@@ -2242,17 +2248,19 @@ function Welcome({
       {sampleOpen && (
         <SampleMeetingDialog onClose={() => setSampleOpen(false)} />
       )}
-      <div className="eyebrow">把讨论，留成清晰的记录</div>
-      <h1>
-        让每一次会议
-        <br />
-        都有迹可循。
-      </h1>
-      <p className="intro">
-        实时记录会议，或导入已有录音，生成带时间戳的文字稿。
-        <br />
-        回听、校对、整理，全部在你的 Mac 上完成。
-      </p>
+      <h1>会议工作台</h1>
+      {onRecord ? (
+        <>
+          <button className="welcome-record" onClick={onRecord} disabled={recordingAction.kind === "loading"}>
+            <strong>{recordingAction.label}</strong>
+          </button>
+          {recordingAction.kind === "recover" && (
+            <button className="text-btn" onClick={onNewRecording}>准备另一场会议</button>
+          )}
+        </>
+      ) : (
+        <p className="muted">如需录音，请<a href="tingji://open">打开听记 App</a>。</p>
+      )}
       <button
         id="dropzone"
         className={dragging ? "drag" : ""}
@@ -2273,15 +2281,6 @@ function Welcome({
         <strong>导入已有录音 · 拖放或点击选择</strong>
         <span>WAV / MP3 / M4A / MP4 等 · 最大 4GB</span>
       </button>
-      {onRecord ? (
-        <button className="welcome-record" onClick={onRecord}>
-          <span>●</span>
-          <strong>开始线上或现场会议</strong>
-          <small>录音时可随手记下重点、问题、决策和待办</small>
-        </button>
-      ) : (
-        <p className="muted">如需开始录音，请打开听记 App。</p>
-      )}
       <button className="text-btn" onClick={() => setSampleOpen(true)}>
         先体验样例会议 · 无需配置模型 →
       </button>

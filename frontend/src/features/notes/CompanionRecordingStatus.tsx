@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
+import { clock } from "../../utils";
 import Modal from "../../components/Modal";
 import { recordingStatus } from "./recordingStatus";
 
@@ -33,18 +34,17 @@ export default function CompanionRecordingStatus({
     !meeting &&
     query.data?.source === "native" &&
     ["recording", "paused", "starting"].includes(runtime?.phase || "");
-  const nativeControl = useQuery({
-    queryKey: ["companion-native-control", id],
-    queryFn: ({ signal }) => api.nativeStatus(id, signal),
+  const caption = useQuery({
+    queryKey: ["companion-caption", id],
+    queryFn: ({ signal }) => api.recordingCaption(id, signal),
     enabled: nativeActive,
     retry: false,
     refetchInterval: 3000,
+    gcTime: 0,
   });
-  const canRecover =
-    nativeActive &&
-    !nativeControl.isError &&
-    nativeControl.data?.ownership?.control_required &&
-    nativeControl.data.ownership.can_recover_control;
+  const live = nativeActive && !caption.isError && caption.data?.snapshot.recording_id === id
+    ? caption.data.snapshot : undefined;
+  const canRecover = live?.can_recover_control;
   return (
     <Modal className="small-dialog" ariaLabel="本场录音状态" onClose={onClose}>
       <h2>本场录音状态</h2>
@@ -69,9 +69,15 @@ export default function CompanionRecordingStatus({
             : "暂时无法核对本场录音，未切换到其他会话。"}
         </p>
       )}
-      {nativeActive && !canRecover && (
-        <p>这里显示本场录音状态。请回到开始录音的工作台控制录音。</p>
+      {live && (
+        <section aria-label="当前录音字幕">
+          <h3>实时文字 {live.duration_seconds != null && clock(live.duration_seconds)}</h3>
+          {live.lines.map((line, index) => <p key={index}>{line}</p>)}
+          {live.drafts?.map((draft, index) => <p key={index}>{draft.text}</p>)}
+          {!live.lines.length && !live.drafts?.length && <p>暂无实时文字</p>}
+        </section>
       )}
+      {nativeActive && caption.isError && <p role="status">实时文字暂时无法读取，正在重试。</p>}
       {canRecover && onNativeRecording && (
         <button onClick={() => onNativeRecording(id)}>恢复本场录音控制</button>
       )}

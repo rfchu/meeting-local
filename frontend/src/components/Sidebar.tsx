@@ -16,6 +16,8 @@ interface Props {
   uploading: boolean;
   onSelect: (id: string) => void;
   onUpload: (file: File) => void;
+  recordLabel: string;
+  recordPending: boolean;
   onRecord?: () => void;
   onFollowups: () => void;
   onManage?: () => void;
@@ -34,7 +36,7 @@ export default function Sidebar({
   uploading,
   onSelect,
   onUpload,
-  onRecord,
+  onRecord, recordLabel, recordPending,
   onFollowups,
   onManage,
   onSearch,
@@ -62,10 +64,10 @@ export default function Sidebar({
           <button
             id="recordBtn"
             className={`wide record-action-btn${activeRoute === "recording" ? " active" : ""}`}
-            disabled={uploading || recordingLocked}
+            disabled={uploading || recordingLocked || recordPending}
             onClick={onRecord}
           >
-            <span className="record-dot" /> 开始实时记录
+            <span className="record-dot" /> {recordLabel}
           </button>
         )}
         <button
@@ -138,6 +140,7 @@ export default function Sidebar({
       <div id="meetingList">
         {meetings
           .filter((item) => !item.library?.archived)
+          .slice(0, 8)
           .map((meeting) => {
             const status = resolveMeetingStatusIndicator(meeting);
             return (

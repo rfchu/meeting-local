@@ -234,3 +234,30 @@ def test_companion_reuses_confirmed_tail_until_results_change(tmp_path, monkeypa
     assert live.subtitle_tail(rid,'qwen','zh') == expected
     assert live.subtitle_tail(rid,'qwen','zh') == expected
     assert len(calls) == 2
+
+
+def test_viewing_active_native_recording_only_offers_recovery_for_its_own_expired_control(tmp_path, monkeypatch):
+    app = create_app(tmp_path, start_worker=False)
+    services = app.state.services
+    rid = services.recordings.create('audio/wav')['id']
+    folder = services.recordings.folder(rid)
+    services.recordings.write(folder / 'session.json', {**services.recordings.read(rid), 'source': 'macos'})
+    runtime = services.recording_runtime.read(rid)
+    runtime.update(source='native', phase='recording')
+    runtime['capture']['timeline_seconds'] = 12
+    runtime['asr']['engine'] = 'qwen'
+    monkeypatch.setattr(services.recording_runtime, 'read', lambda recording_id: runtime)
+    aid, _ = services.live_results.begin(rid, 'native', 'qwen', 0, 2, b'sample', {})
+    services.live_results.complete(aid, [{'start': 0, 'end': 2, 'text': '正在讨论交付日期。'}])
+    client = TestClient(app)
+    for owner_id, required, recoverable, expected in [
+        (rid, False, True, False), (rid, True, False, False),
+        ('0' * 32, True, True, False), (rid, True, True, True),
+    ]:
+        owner = dict(recording_id=owner_id, control_required=required, can_recover_control=recoverable)
+        monkeypatch.setattr(services.native_capture, 'ownership', lambda: owner)
+        view = client.get('/api/runtime/companion', params={'rid': rid, 'mode': 'original'}).json()['snapshot']
+        assert view['recording_id'] == rid
+        assert view['duration_seconds'] == 12
+        assert view['lines'] == ['正在讨论交付日期。']
+        assert view['can_recover_control'] is expected

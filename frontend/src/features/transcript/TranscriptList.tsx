@@ -82,6 +82,7 @@ const Row = memo(function Row({
   return (
     <div
       className={`transcript-card segment ${playing ? "playing active-playback" : ""} ${segment.speaker_locked ? "speaker-locked" : ""}`}
+      tabIndex={-1}
       data-id={segment.id}
     >
       <div className="card-meta-bar">

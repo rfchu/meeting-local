@@ -42,6 +42,10 @@ def snapshot(services, mode, rid=None):
     result.update(recording_id=rid, meeting_id=value['identity']['meeting_id'], source=value['source'],
                   phase=value['phase'], storage=value['storage']['state'], asr=value['asr']['state'])
     result['duration_seconds'] = value['capture']['timeline_seconds']
+    if not automatic and mode == 'original' and value['source'] == 'native' and value['phase'] in ('starting', 'recording', 'paused'):
+        owner = services.native_capture.ownership()
+        result['can_recover_control'] = bool(owner.get('recording_id') == rid
+                                             and owner.get('control_required') and owner.get('can_recover_control'))
     if automatic and value['phase'] == 'unknown':
         return result
     if value['source'] == 'native' and value['phase'] == 'recording':

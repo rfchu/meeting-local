@@ -182,9 +182,9 @@ export default function RecordingView({
       ? [{ label: "麦克风", levels: microphoneLevels, color: "#263752" }]
       : []),
   ];
+  const hasUnsavedData = failedChunksRef.current.length > 0 || localSaveFailedRef.current;
   const syncFailed =
-    failedChunksRef.current.length > 0 ||
-    localSaveFailedRef.current ||
+    hasUnsavedData ||
     /失败|未完成|错误|待重试/.test(saveStatus);
   const retry = () => void retrySync().catch((error) => toast(error.message));
   const emptyNativeFailure =
@@ -391,21 +391,15 @@ export default function RecordingView({
             </button>
           )}
           {!recording &&
+            !hasUnsavedData &&
             !completing &&
             state !== "saving" &&
             state !== "requesting" && (
               <button
-                onClick={() => {
-                  if (
-                    failedChunksRef.current.length ||
-                    localSaveFailedRef.current
-                  )
-                    return toast("还有未落盘的分段，请先重试保存");
-                  closeWithPreparation();
-                }}
+                onClick={() => void closeWithPreparation()}
               >
                 {emptyNativeFailure
-                  ? "返回录音设置"
+                  ? "返回工作台"
                   : state === "failed"
                     ? "稍后恢复"
                     : state === "finished"
@@ -418,7 +412,11 @@ export default function RecordingView({
       {state === "failed" && (
         <p className="capture-warning" role="alert">
           {saveStatus || "录音未能继续，请查看运行详情。"}
-          {emptyNativeFailure && " · 本次未保存音频"}
+          {emptyNativeFailure
+            ? " · 本次未保存音频，可返回工作台重新准备录音。"
+            : hasUnsavedData
+              ? " · 仍有录音分段或简记未暂存，请保持窗口打开并重试保存。"
+              : " · 可在「运行与模型管理」的录音恢复中继续处理本次会话。"}
         </p>
       )}
       <RecordingEndGuide guide={endGuide} />
