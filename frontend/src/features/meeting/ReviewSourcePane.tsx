@@ -1,3 +1,4 @@
+import { meetingRoles, matchesSpeaker } from "../transcript/speakerDisplay";
 import { useState, useRef, useEffect } from "react";
 import type { Meeting, SourceTrack } from "../../types";
 import { paragraphs } from "../transcript/paragraphs";
@@ -34,8 +35,9 @@ export default function ReviewSourcePane({
     ...segment,
     reading_parts: parts,
   }));
+  const roles = meetingRoles(meeting);
   const segments = query
-    ? grouped.filter((s) => s.text.includes(query) || s.speaker.includes(query))
+    ? grouped.filter((s) => s.text.includes(query) || matchesSpeaker(s, query, roles))
     : grouped;
   const focusedGroup = focused
     ? grouped.find((s) => s.reading_parts.some((p) => p.id === focused.id))
@@ -64,6 +66,7 @@ export default function ReviewSourcePane({
       )}
       {meeting.segments.length ? (
         <TranscriptList
+          roles={roles}
           activeSegment={activeSegment}
           readOnly
           scrollRoot={pane}

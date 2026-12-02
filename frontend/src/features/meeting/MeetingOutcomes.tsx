@@ -1,3 +1,5 @@
+import { meetingRoles, speakerDisplay } from "../transcript/speakerDisplay";
+import type { InterviewSpeakerRoles } from "../../types";
 import { currentMinutes } from "../../utils";
 import { useState, useRef, useEffect } from "react";
 import { api } from "../../api";
@@ -106,6 +108,7 @@ export default function MeetingOutcomes({
                       <ActionCandidate
                         key={`${minutes.id}-${index}`}
                         meetingId={meeting.id}
+                        roles={meetingRoles(meeting)}
                         artifactId={minutes.id}
                         index={index}
                         item={item}
@@ -189,6 +192,7 @@ export default function MeetingOutcomes({
 }
 
 function ActionCandidate({
+  roles,
   meetingId,
   artifactId,
   index,
@@ -199,6 +203,7 @@ function ActionCandidate({
   onRefresh,
   toast,
 }: {
+  roles?: InterviewSpeakerRoles | null;
   meetingId: string;
   artifactId: string;
   index: number;
@@ -237,7 +242,7 @@ function ActionCandidate({
               回听 {source.start.toFixed(0)} 秒
             </button>
             <p>
-              {source.speaker}：{source.text}
+              {speakerDisplay(source, roles).primary}：{source.text}
             </p>
           </article>
         ))}

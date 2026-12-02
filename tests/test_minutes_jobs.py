@@ -387,3 +387,45 @@ def test_translation_change_keeps_adopted_manual_version_and_requires_new_job(se
     assert fresh['id']!=old and not versions[fresh['id']]['stale'] and detail['active_minutes_id']==old
     assert versions[fresh['id']]['provenance']['citation_translations']=={'s1':'周五交付'}
     assert versions[old]['payload']['purpose']=='人工核对的目标'
+
+
+@pytest.mark.parametrize('candidate_track', ['system', 'microphone', 'none'])
+def test_interview_track_choice_is_bound_to_accepted_job(setup, candidate_track):
+    from app.interview import confirmed_speaker_roles, InterviewResult
+
+    client, store, mid, calls, hooks = setup
+    segments = [
+        dict(id='s1', start=0, end=1, speaker='未分配', source_track='system', text='周五交付'),
+        dict(id='s2', start=1, end=2, speaker='未分配', source_track='microphone', text='什么时候交付'),
+        dict(id='s3', start=2, end=3, speaker='面试官', source_track='system', text='你来负责吗'),
+        dict(id='s4', start=3, end=4, speaker='未分配', text='待确认'),
+    ]
+    rev = store.save_revision(mid, segments, 'manual')
+    path = f'/api/meetings/{mid}/minutes/jobs'
+    body = dict(template_id='online-interview', model='synthetic', candidate_track=candidate_track, track_revision=rev)
+    assert client.post(path, json={**body, 'track_revision': rev-1}).status_code == 409
+    jid = enqueue(setup, **body)
+    assert enqueue(setup, **body) == jid
+    alternate = 'none' if candidate_track != 'none' else 'system'
+    assert client.post(path, json={**body, 'candidate_track': alternate}).status_code == 409
+    brief = client.get(f'/api/meetings/{mid}').json()['flow']['brief']['interview']
+    assert brief['track_roles_disabled'] == (candidate_track == 'none')
+    answer = segments[1 if candidate_track == 'microphone' else 0]
+    question = segments[2]
+    qa = dict(question=question['text'], content=answer['text'],
+              evidence=[dict(segment_id=answer['id'], quote=answer['text'])],
+              question_evidence=[dict(segment_id=question['id'], quote=question['text'])])
+    hooks['result'] = AIMinutesResult(basic_info=AIMinutesBasicInfo(topic='面试'), interview=InterviewResult(qa=[qa]))
+    artifact = execute(setup, jid)
+    document = json.loads(artifact['payload'])
+    saved = document['interview']['qa'][0]
+    assert saved['evidence'][0]['segment_id'] == answer['id']
+    assert saved['question_evidence'][0]['segment_id'] == question['id']
+    context = document['interview_context']
+    assert context['speaker_roles'] == brief['speaker_roles']
+    roles = confirmed_speaker_roles(calls[0][2], segments)
+    if candidate_track == 'none':
+        assert roles is None
+    else:
+        expected = 'candidate' if candidate_track == 'system' else 'interviewer'
+        assert roles == {'s1': expected, 's2': 'interviewer' if expected == 'candidate' else 'candidate', 's3': 'interviewer'}

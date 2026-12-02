@@ -1,3 +1,4 @@
+import { meetingRoles, speakerDisplay } from "../transcript/speakerDisplay";
 import type { Environment, Meeting } from "../../types";
 import { download } from "../../api";
 import { resolveAnalysisStaleNotice } from "../minutes/presentation";
@@ -23,6 +24,7 @@ interface Props {
   model: string;
   onGenerate: () => void;
   onCompose: () => void;
+  onKeepQuestion: (artifact: string, index: number) => void;
   composing: boolean;
   onConfigure: () => void;
   onJobAction: (id: string, action: "cancel" | "retry") => void;
@@ -39,6 +41,7 @@ export default function AnalysisView({
   model,
   onGenerate,
   onCompose,
+  onKeepQuestion,
   composing,
   onConfigure,
   onJobAction,
@@ -63,19 +66,20 @@ export default function AnalysisView({
   const byId = new Map(meeting.segments.map((item) => [item.id, item]));
   const showJobCard =
     !!job && (running || ["failed", "cancelled"].includes(job.state));
+  const review = artifact?.payload.decision_review;
   return (
     <div id="analysisView">
       <div className="analysis-top">
         <p className="analysis-subtitle muted">
-          内部复盘 · 对照原文核对讨论、决定、待办和未决问题。
+          核对决定的成立条件、尚未解决的分歧，以及下一步值得追问的问题。
         </p>
         <div className="analysis-toolbar">
           <button
             className="primary"
-            disabled={!canGenerateAnalysis}
+            disabled={!canGenerateAnalysis || transcriptDirty}
             onClick={onGenerate}
           >
-            {current ? "重新生成会议分析" : "生成会议分析"}
+            {running ? "正在复盘…" : current ? "重新复盘" : "开始复盘"}
           </button>
           <button
             disabled={!current || transcriptDirty || composing || running}
@@ -87,6 +91,7 @@ export default function AnalysisView({
             {profile?.name || model || "配置分析模型"} · 运行与模型管理
           </button>
           <select
+            disabled={!current || transcriptDirty}
             id="analysisExport"
             aria-label="导出会议分析"
             value=""
@@ -124,7 +129,7 @@ export default function AnalysisView({
           <button
             type="button"
             className="notice-action-btn stale-regen-btn"
-            disabled={!canGenerateAnalysis}
+            disabled={!canGenerateAnalysis || transcriptDirty}
             onClick={onGenerate}
           >
             {running ? "正在生成…" : staleNotice.actionLabel}
@@ -134,40 +139,8 @@ export default function AnalysisView({
       {!artifact ? (
         <div className="analysis-empty-dashboard">
           <div className="analysis-empty-card">
-            <div className="analysis-empty-badge">深度研判与洞察</div>
-            <h3>尚未运行会议深度分析</h3>
-            <p className="analysis-empty-desc">
-              基于当前完整文字稿提炼会议概述、关键讨论、已定事项、待办与待确认问题，每条结论均关联原文片段，点击时间戳即可定位回听。
-            </p>
-            <div className="analysis-value-grid">
-              <div className="analysis-value-item">
-                <strong>会议概述与关键讨论</strong>
-                <span>提炼核心内容与重要讨论点，关联原文出处</span>
-              </div>
-              <div className="analysis-value-item">
-                <strong>已定事项与待办清单</strong>
-                <span>整理明确决议、负责人与截止时间</span>
-              </div>
-              <div className="analysis-value-item">
-                <strong>待确认问题与原声回听</strong>
-                <span>汇总待澄清事项，点击引用时间定位原声片段</span>
-              </div>
-            </div>
-            {environment?.analysis.ready && meeting.revision ? (
-              <button
-                className="primary analysis-start-btn"
-                disabled={running}
-                onClick={onGenerate}
-              >
-                {running ? "正在研判中…" : "立即生成会议深度研判"}
-              </button>
-            ) : (
-              <p className="muted">
-                {!meeting.revision
-                  ? "请先完成录音转写，再生成深度研判。"
-                  : "请先在「运行与模型管理」中配置可用的分析模型。"}
-              </p>
-            )}
+            <h3>哪些事项还差一次确认？</h3>
+            <p>{!meeting.revision ? "完成转写后即可复盘。" : !environment?.analysis.ready ? "请先在运行管理中配置分析模型。" : "按需检查本场文字稿；发现影响执行的问题时，列出依据、可能影响和建议追问。"}</p>
           </div>
         </div>
       ) : (
@@ -176,6 +149,29 @@ export default function AnalysisView({
             基于文字稿 v{artifact.revision} ·{" "}
             {String(artifact.provenance?.model || "本地模型")}
           </div>
+          {review && <section aria-label="决策与执行复盘">
+            <p className="muted">原文复核 {review.source_count} / {review.total_segments} 段{review.source_count < review.total_segments && " · 按讨论线索选段核查"}</p>
+            {!review.findings.length && <p>{review.unverified ? "模型提出的问题未能核实原话，本次没有可展示的发现。" : "在已复核的原文中，没有发现需要追问的执行缺口。"}</p>}
+            {review.findings.map((item, index) => <article className="analysis-section" key={index}>
+              <h3>{item.question}</h3>
+              <details><summary>为什么值得追问</summary>
+                <p><strong>AI 判断 · 待核对　</strong>{item.issue}</p>
+                <p><strong>可能影响　</strong>{item.implication}</p>
+              </details>
+              <button className="text-btn" disabled={!current || transcriptDirty || meeting.notes.some(note => note.client_id === `review-${artifact.id}-${index}`)}
+                onClick={() => onKeepQuestion(artifact.id,index)}>
+                {meeting.notes.some(note => note.client_id === `review-${artifact.id}-${index}`) ? "已存入我的简记" : "将追问存入我的简记"}
+              </button>
+              {item.evidence.map((ref, n) => {
+                const segment = byId.get(ref.segment_id);
+                return <p key={n}>{segment && current && !transcriptDirty &&
+                  <button className="citation" onClick={() => onSeek(segment.start, segment.source_track)}>{clock(segment.start)}</button>} 「{ref.quote}」</p>;
+              })}
+            </article>)}
+            {!!review.findings.length && !!review.unverified && <p className="muted">{review.unverified} 条发现未通过原话核验。</p>}
+          </section>}
+          <details open={review ? undefined : true}>
+            <summary>{review ? "查看会议摘要与事项" : "已保存的会议分析"}</summary>
           {Object.entries(labels).map(([key, label]) => (
             <section className="analysis-section" key={key}>
               <h3>{label}</h3>
@@ -200,7 +196,8 @@ export default function AnalysisView({
                           <button
                             key={segment!.id}
                             className="citation"
-                            title={`${segment!.speaker}：${segment!.text}`}
+                            disabled={!current || transcriptDirty}
+                            title={`${speakerDisplay(segment!, meetingRoles(meeting)).primary}：${segment!.text}`}
                             onClick={() =>
                               onSeek(segment!.start, segment!.source_track)
                             }
@@ -214,6 +211,7 @@ export default function AnalysisView({
               )}
             </section>
           ))}
+          </details>
         </div>
       )}
     </div>

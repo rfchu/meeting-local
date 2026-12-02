@@ -74,5 +74,5 @@ export const isRunning = (job?: Job) =>
 export const clone = <T>(value: T): T => structuredClone(value);
 
 export function trackLabel(track: "system" | "microphone") {
-  return track === "system" ? "线上 · 电脑声音" : "现场 · 麦克风";
+  return track === "system" ? "线上音频" : "现场麦克风";
 }

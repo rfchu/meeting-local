@@ -18,6 +18,8 @@ from .chinese_record import read_meeting_record,record_identity,record_matches
 
 class MinutesTaskInput(ComposeInput):
     chinese_record_profile_id:str|None=Field(default=None,max_length=100)  # Empty string selects original-only coverage.
+    candidate_track:Literal['system','microphone','none']|None=None
+    track_revision:int|None=Field(default=None,ge=1)
     operation:Literal['compose','polish']='compose'
     mode:Literal['quick','full']='quick'
     confirm_cloud:bool=False
@@ -79,12 +81,27 @@ class MinutesJobs:
                 record,identity=self.chinese_record(mid,body.chinese_record_profile_id,json.loads(row['segments']))
                 if record['revision']!=row['revision']:raise ValueError('文字稿版本已变化，请刷新后再试')
                 config['chinese_record']=identity
-            config['request_key']=digest(config)
             with store.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
                 current=db.execute('SELECT revision,title FROM meetings WHERE id=?',(mid,)).fetchone()
                 if not current or current['revision']!=row['revision'] or current['title']!=row['title'] or meeting_flow.ai_context(db,mid)[1]!=context_hash:raise ValueError('资料已变化，请刷新后重试')
                 if 'chinese_record' in config and not record_matches(db,mid,config['chinese_record']):raise ValueError('中文会议记录已变化，请刷新后再试')
+                if body.candidate_track is not None:
+                    tracks = {segment.get('source_track') for segment in json.loads(row['segments'])}
+                    if template.id != 'online-interview' or body.track_revision != current['revision'] or not {'system','microphone'} <= tracks:
+                        raise ValueError('双轨文字稿已变化，请重新核对面试角色')
+                    from .speaker_labels import TRACK_SPEAKERS
+                    brief = meeting_flow.brief(db, mid)
+                    interview = dict(brief.get('interview') or {})
+                    track = body.candidate_track
+                    interview['track_roles_disabled'] = track == 'none'
+                    interview['speaker_roles'] = None if track == 'none' else {
+                        'revision': current['revision'], 'candidate_track': track, 'candidate': TRACK_SPEAKERS[track],
+                        'interviewers': [name for key,name in TRACK_SPEAKERS.items() if key != track],
+                    }
+                    meeting_flow.save_brief(db, mid, {**brief, 'interview':interview})
+                    config['context_hash'] = meeting_flow.ai_context(db,mid)[1]
+                config['request_key']=digest(config)
                 pending=db.execute("SELECT id,config FROM jobs WHERE meeting_id=? AND state IN ('queued','running') LIMIT 1",(mid,)).fetchone()
                 if pending:
                     if json.loads(pending['config']).get('request_key')==config['request_key']:return {'job_id':pending['id'],'reused':True,'revision':row['revision']}

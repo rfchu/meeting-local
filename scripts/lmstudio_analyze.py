@@ -72,6 +72,16 @@ def validate_minutes_shape(result, schema):
 
 
 def validate_shape(result,schema_name='meeting_analysis',schema=None):
+    if schema_name=='decision_review':
+        findings=result.get('findings') if isinstance(result,dict) else None
+        if not isinstance(findings,list) or len(findings)>3:raise ValueError('复盘发现结构不完整')
+        for item in findings:
+            if not isinstance(item,dict) or not all(isinstance(item.get(k),str) and item[k].strip() for k in ('issue','implication','question')):
+                raise ValueError('复盘条目缺少问题、影响或追问')
+            refs=item.get('evidence')
+            if not isinstance(refs,list) or not 1<=len(refs)<=4 or any(not isinstance(r,dict) or not all(isinstance(r.get(k),str) and r[k].strip() for k in ('segment_id','quote')) for r in refs):
+                raise ValueError('复盘条目缺少原话依据')
+        return result
     if schema_name=='meeting_overview':
         if not isinstance(result,dict) or not isinstance(result.get('items'),list):raise ValueError('缺少会中概览条目')
         return result

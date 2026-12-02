@@ -10,7 +10,9 @@ import {
 } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { Segment, SourceTrack } from "../../types";
-import { clock, trackLabel } from "../../utils";
+import { speakerDisplay } from "./speakerDisplay";
+import type { InterviewSpeakerRoles } from "../../types";
+import { clock } from "../../utils";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -43,11 +45,13 @@ function getSpeakerPalette(name: string) {
 
 const Row = memo(function Row({
   segment,
+  roles,
   onUpdate,
   onSeek,
   playing = false,
   readOnly = false,
 }: {
+  roles?: InterviewSpeakerRoles | null;
   playing?: boolean;
   readOnly?: boolean;
   segment: Segment & { reading_parts?: Segment[] };
@@ -56,7 +60,9 @@ const Row = memo(function Row({
 }) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
-  const palette = getSpeakerPalette(segment.speaker || "发言人");
+  const [editingSpeaker, setEditingSpeaker] = useState(false);
+  const identity = speakerDisplay(segment, roles);
+  const palette = getSpeakerPalette(identity.primary);
 
   useLayoutEffect(() => fitText(textRef.current), [segment.text]);
   useEffect(() => {
@@ -118,16 +124,26 @@ const Row = memo(function Row({
               readOnly={readOnly}
               className="speaker-input"
               aria-label="发言人"
-              value={segment.speaker}
+              placeholder={identity.primary}
+              style={{ width: `${Math.min(14, Math.max(4,identity.primary.length + 1))}em` }}
+              value={editingSpeaker ? segment.speaker : identity.primary}
+              onFocus={e => {
+                if (readOnly) return;
+                setEditingSpeaker(true);
+                const input = e.currentTarget;
+                requestAnimationFrame(() => input.select());
+              }}
+              onBlur={() => setEditingSpeaker(false)}
               title="点击直接修改发言人名称"
               onChange={(e) =>
                 onUpdate({ ...segment, speaker: e.target.value })
               }
             />
           </div>
-          {segment.source_track && (
+          {identity.role && <span className="source-track-pill">{identity.role}</span>}
+          {identity.source && (
             <span className="source-track-pill">
-              {trackLabel(segment.source_track)}
+              {identity.source}
             </span>
           )}
           {segment.boundary_review && (
@@ -151,16 +167,6 @@ const Row = memo(function Row({
           <button
             type="button"
             className="btn-card-action"
-            title="回听这一句原声 (Option+R)"
-            onClick={() =>
-              onSeek(segment.start, segment.source_track ?? undefined)
-            }
-          >
-            ▶ 回听
-          </button>
-          <button
-            type="button"
-            className="btn-card-action"
             title="复制本句文字"
             onClick={handleCopy}
           >
@@ -176,7 +182,7 @@ const Row = memo(function Row({
           </button>
           <label
             className={`speaker-lock-label ${segment.speaker_locked ? "is-locked" : ""}`}
-            title="锁定发言人声纹，防止重算覆盖"
+            title="保留此段发言人标注"
           >
             <input
               type="checkbox"
@@ -229,6 +235,7 @@ const Row = memo(function Row({
 });
 
 export default function TranscriptList({
+  roles,
   segments,
   total,
   onUpdate,
@@ -252,6 +259,7 @@ export default function TranscriptList({
   jumpSegmentId?: string;
   jumpVersion?: number;
   onEditingChange: (id: string | null) => void;
+  roles?: InterviewSpeakerRoles | null;
   fullDom?: boolean;
   hideVirtualBar?: boolean;
 }) {
@@ -378,6 +386,7 @@ export default function TranscriptList({
       }
     >
       <Row
+        roles={roles}
         playing={
           segment.id === activeSegment ||
           segment.reading_parts?.some((part) => part.id === activeSegment)

@@ -989,17 +989,17 @@ h1 {
   color: #cbd5e1;
 }
 
-/* Redesigned Transcript Card */
+/* Transcript editor */
 .transcript-card.segment {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   grid-template-columns: none;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  padding: 12px 18px;
-  margin-bottom: 10px;
+  padding: 10px 14px;
+  margin-bottom: 6px;
   transition: all 0.15s ease;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
   position: relative;
@@ -7157,3 +7157,6 @@ button.note-options-trigger {
   color: #3730a3;
   text-decoration: underline;
 }
+
+.speaker-badge:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.speaker-badge .speaker-input::placeholder { color: inherit; opacity: 1; }

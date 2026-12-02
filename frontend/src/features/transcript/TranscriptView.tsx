@@ -1,3 +1,4 @@
+import { meetingRoles, matchesSpeaker, speakerDisplay } from "./speakerDisplay";
 import MeetingRecordingQuality from "../notes/MeetingRecordingQuality";
 import TermDialog from "../terminology/TermDialog";
 import { searchForms, type Term } from "../terminology/terms";
@@ -106,7 +107,7 @@ function CompareDialog({
                   {data[revision].segments!.map((segment) => (
                     <div className="compare-segment" key={segment.id}>
                       <small>
-                        {clock(segment.start)} · {segment.speaker}
+                        {clock(segment.start)} · {speakerDisplay(segment, revision === meeting.revision ? meetingRoles(meeting) : undefined).primary}
                       </small>
                       <p>{segment.text}</p>
                     </div>
@@ -201,6 +202,7 @@ export default function TranscriptView({
       ),
     [meeting.segments],
   );
+  const roles = meetingRoles(meeting);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     const forms = searchForms(search, terms);
@@ -209,9 +211,9 @@ export default function TranscriptView({
         !q ||
         item.id === editingId ||
         forms.some((form) => item.text.toLowerCase().includes(form)) ||
-        item.speaker.toLowerCase().includes(q),
+        matchesSpeaker(item, q, roles),
     );
-  }, [meeting.segments, search, terms, editingId]);
+  }, [meeting.segments, search, terms, editingId, roles]);
   const latest = useRef({ segments: meeting.segments, onChange, onSeek });
   latest.current = { segments: meeting.segments, onChange, onSeek };
   const update = useCallback(
@@ -355,7 +357,7 @@ export default function TranscriptView({
               className={`view-pill ${viewMode === "original" ? "active" : ""}`}
               onClick={() => setViewMode("original")}
             >
-              <IconFileText size={14} /> <span>纯文本校对</span>
+              <IconFileText size={14} /> <span>原文校对</span>
             </button>
             <button
               type="button"
@@ -369,7 +371,7 @@ export default function TranscriptView({
           <div className="toolbar-actions">
             <ActionMenu
               icon={<IconWrench size={14} />}
-              label="批量校对工具 ▾"
+              label="批量校对"
               actions={[
                 {
                   icon: <IconUsers size={14} />,
@@ -536,14 +538,14 @@ export default function TranscriptView({
                   </label>
                 )}
                 <div className="keyboard-shortcuts-hint">
-                  <span className="hint-title">快捷操作：</span>
+
                   <kbd>Option+R</kbd> 重听本句
-                  <span className="dot">·</span>
-                  <kbd>Tab</kbd> 切至下一段
+
                 </div>
               </div>
             </div>
             <TranscriptList
+              roles={roles}
               activeSegment={activeSegment}
               key={meeting.id}
               segments={shown}

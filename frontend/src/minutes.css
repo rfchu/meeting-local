@@ -648,3 +648,15 @@ fieldset.minutes-document:disabled {
 .minutes-secondary-actions > .analysis-notice {
   flex-basis: 100%;
 }
+
+.interview-track-settings {
+  min-inline-size: 0;
+  margin: 0 20px 12px;
+  padding: 0;
+  border: 0;
+}
+.interview-track-settings legend { padding: 0; font-weight: 600; }
+.interview-track-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-block: 6px; }
+.interview-track-controls label { display: inline-flex; align-items: center; gap: 6px; }
+.interview-track-controls span, .interview-track-settings small { color: var(--muted); }
+.interview-track-controls strong { color: var(--ink, #1e293b); margin-inline-start: 4px; }

@@ -580,6 +580,25 @@ def register_routes(app,services:ApplicationServices):
         return Response(content,media_type='application/json' if format=='json' else 'text/plain',headers={'Content-Disposition':f"attachment; filename*=UTF-8''{filename}"})
 
 
+    @app.post('/api/meetings/{mid}/analysis/{aid}/questions/{index}')
+    def keep_review_question(mid:str,aid:str,index:int):
+        from ..notes import insert_note
+        with store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute("SELECT a.payload,m.segments FROM artifacts a JOIN meetings m ON m.id=a.meeting_id AND m.revision=a.revision WHERE a.id=? AND m.id=? AND a.kind='meeting_analysis'",(aid,mid)).fetchone()
+            if not row:raise HTTPException(409,'复盘对应的文字稿已变化，请刷新')
+            findings=(json.loads(row['payload']).get('decision_review') or {}).get('findings',[])
+            if not 0 <= index < len(findings):raise HTTPException(404,'追问不存在')
+            key=f'review-{aid}-{index}'
+            existing=db.execute('SELECT id FROM meeting_notes WHERE meeting_id=? AND client_id=?',(mid,key)).fetchone()
+            if existing:return {'id':existing['id']}
+            item=findings[index];ref=item['evidence'][0]
+            source=next(s for s in json.loads(row['segments']) if s['id']==ref['segment_id'])
+            nid=insert_note(db,mid,dict(client_id=key,captured_at=source['start'],note_type='question',
+                raw_text=item['question'],note_scope='personal',shorthand_quote=ref['quote'],shorthand_track=source.get('source_track') or ''))
+            return {'id':nid}
+
+
     @app.get('/api/meetings/{mid}/analysis/export/{format}')
     def export_analysis(mid:str,format:str):
         row=meeting(mid)
@@ -595,6 +614,17 @@ def register_routes(app,services:ApplicationServices):
             segments={s['id']:s for s in json.loads(row['segments'])}
             labels={'summary':'会议概述','key_points':'关键讨论','decisions':'已定事项','action_items':'待办事项','open_questions':'待确认问题'}
             lines=[f"# {row['title']} · 会议分析",'',f"基于文字稿 v{row['revision']} · {provenance.get('model','本地模型')}",'']
+            review = payload.get('decision_review')
+            if review is not None:
+                lines.extend(['## 决策与执行复盘', f"原文复核 {review['source_count']} / {review['total_segments']} 段", ''])
+                for finding in review['findings']:
+                    lines.extend([f"### {finding['issue']}", '可能影响：'+finding['implication'], '建议追问：'+finding['question']])
+                    for ref in finding['evidence']:
+                        source = segments.get(ref['segment_id'])
+                        if source:lines.append(f"> {analysis_stamp(source['start'])} {ref['quote']}")
+                    lines.append('')
+                if review['unverified']:lines.append(f"{review['unverified']} 条发现未通过原话核验。")
+                elif not review['findings']:lines.append('在已复核的原文中，没有发现需要追问的执行缺口。')
             for section in SECTION_NAMES:
                 lines.extend([f"## {labels[section]}",''])
                 items=payload.get(section,[])

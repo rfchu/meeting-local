@@ -1,3 +1,5 @@
+import { speakerDisplay } from "../transcript/speakerDisplay";
+import { trackRole } from "./interviewTracks";
 import { useState } from "react";
 import type {
   InterviewEvidence,
@@ -174,6 +176,7 @@ export default function InterviewMinutesBody({
   function matchesRole(source: Segment, role?: string) {
     const roles = doc.interview_context?.speaker_roles;
     if (!roles || !role) return true;
+    if (roles.candidate_track) return trackRole(source, roles.candidate_track) === role;
     const fallback =
       source.source_track === "system"
         ? "线上发言"
@@ -281,7 +284,7 @@ export default function InterviewMinutesBody({
                   <option key={segment.id} value={segment.id}>
                     {Math.floor(segment.start / 60)}:
                     {String(Math.floor(segment.start % 60)).padStart(2, "0")} ·{" "}
-                    {segment.speaker} · {segment.text.slice(0, 50)}
+                    {speakerDisplay(segment, doc.interview_context?.speaker_roles).primary} · {segment.text.slice(0, 50)}
                   </option>
                 ))}
             </select>
@@ -606,7 +609,7 @@ export default function InterviewMinutesBody({
                       <blockquote key={i}>
                         <small>
                           {e.label}
-                          {segment?.speaker ? ` · ${segment.speaker}` : ""}
+                          {segment ? ` · ${speakerDisplay(segment, doc.interview_context?.speaker_roles).primary}` : ""}
                         </small>
                         <p>{e.quote}</p>
                         {translations?.[e.segment_id] && (

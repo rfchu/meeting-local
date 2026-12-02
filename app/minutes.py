@@ -253,7 +253,7 @@ def minutes_markdown(document: MeetingMinutes, segments: list[dict], include_cit
         if value: lines.append(f"**{minute_label(document, label)}:** {value}" if document.output_language=="en" else f"**{label}：** {value}")
     if any(value for _, value in metadata): lines.append("")
     if document.purpose: lines.extend([minute_label(document, "## 会议目标"), "", document.purpose, ""])
-    labels, sections = _style_layout(document)
+    labels, sections = _export_layout(document)
     for section in sections:
         lines.extend([f"## {labels[section]}", ""])
         items = getattr(document, section)
@@ -290,6 +290,14 @@ def minutes_markdown(document: MeetingMinutes, segments: list[dict], include_cit
                 speaker = segment.get("speaker") or minute_label(document, "未分配")
                 lines.append(f"- [{numbers[sid]}] {stamp(segment.get('start'))} {speaker}：{_excerpt(segment.get('text'))}")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _export_layout(document):
+    labels, sections = _style_layout(document)
+    if document.style != 'ai' or document.interview:
+        return labels, sections
+    required = {s.get('source') for s in (document.template_snapshot or {}).get('sections', []) if s.get('required')}
+    return labels, [s for s in sections if s in required or getattr(document, s)]
 
 
 def _style_layout(value):
@@ -518,7 +526,7 @@ def minutes_docx(document: MeetingMinutes, segments: list[dict], include_citatio
     subtitle=word.add_paragraph();subtitle.alignment=WD_ALIGN_PARAGRAPH.CENTER;subtitle.paragraph_format.space_after=Pt(16)
     _write_docx_text(subtitle,_document_label(document)+(" · "+document.meeting_date if document.meeting_date else ""),size=9,color=MUTED)
     number=1;word.add_heading(f"{number} {minute_label(document, '会议基本信息')}",level=1);_docx_metadata(word,document,reference_numbers);number+=1
-    labels,sections=_style_layout(document)
+    labels,sections=_export_layout(document)
     for section_name in sections:
         items=getattr(document,section_name)
         if document.style=="brief" and not items:continue
@@ -637,7 +645,7 @@ def minutes_pdf(document: MeetingMinutes, segments: list[dict], include_citation
         meta.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#253A5B")),("GRID",(0,0),(-1,-1),0.5,colors.HexColor("#D9E0E8")),
             ("VALIGN",(0,0),(-1,-1),"MIDDLE"),("LEFTPADDING",(0,0),(-1,-1),7),("RIGHTPADDING",(0,0),(-1,-1),7),
             ("TOPPADDING",(0,0),(-1,-1),6),("BOTTOMPADDING",(0,0),(-1,-1),6)]));story.append(meta)
-    labels,sections=_style_layout(document)
+    labels,sections=_export_layout(document)
     for section_name in sections:
         items=getattr(document,section_name)
         if document.style=="brief" and not items:continue

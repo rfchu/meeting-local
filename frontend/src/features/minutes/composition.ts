@@ -34,8 +34,14 @@ export function readMinutesOptions(): MinutesOptions {
     return { ...defaultMinutesOptions };
   }
 }
-export function persistMinutesOptions(options: MinutesOptions) {
+export function meetingTemplate(id: string, saved?: string, interviewPrepared = false) {
+  let selected: string | null = null;
+  try { selected = localStorage.getItem("tingji.minutes.template." + id); } catch { /* Offline storage is optional. */ }
+  return selected || saved || (interviewPrepared ? "online-interview" : "general-meeting");
+}
+export function persistMinutesOptions(options: MinutesOptions, meetingId?: string) {
   try {
+    if (meetingId) localStorage.setItem("tingji.minutes.template." + meetingId, options.template_id);
     localStorage.setItem("tingji.minutes.options.v1", JSON.stringify(options));
   } catch {
     /* Selection remains usable without browser storage. */

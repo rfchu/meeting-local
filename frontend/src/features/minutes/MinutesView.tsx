@@ -1,3 +1,4 @@
+import { meetingRoles, speakerDisplay } from "../transcript/speakerDisplay";
 import ActionMenu from "../../components/ActionMenu";
 import { IconColumns } from "../../styles/icons";
 import InterviewRolesForm from "./InterviewRolesForm";
@@ -9,7 +10,9 @@ import {
   resolveMinutesStaleNotice,
 } from "./presentation";
 import type { MinutesOptions } from "./composition";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { lastCandidateTrack } from "./interviewTracks";
+import type { InterviewTrackChoice } from "../../types";
 import { download } from "../../api";
 import type {
   Artifact,
@@ -109,7 +112,7 @@ interface Props {
   onExport: (format: "docx" | "pdf" | "md") => void;
   onConfigureModel: () => void;
   onCitations: (value: boolean) => void;
-  onGenerate: () => void;
+  onGenerate: (track?: InterviewTrackChoice) => void;
   onDraft: (value: MeetingMinutes) => void;
   onSave: () => void;
   onJobAction: (id: string, action: "cancel" | "retry") => void;
@@ -180,6 +183,19 @@ export default function MinutesView(props: Props) {
     profiles = environment?.analysis.profiles || [];
   const templateId = options.template_id,
     style = draft?.style || "ai";
+  const [expandedEmpty, setExpandedEmpty] = useState<string>();
+  const [trackEdit, setTrackEdit] = useState<{ key: string; choice: InterviewTrackChoice }>();
+  const interview = meeting.flow?.brief.interview;
+  const savedRoles = interview?.speaker_roles;
+  const manualRoles = savedRoles?.revision === meeting.revision && !savedRoles.candidate_track;
+  const dualInterview = templateId === "online-interview" && !manualRoles &&
+    meeting.segments.some(s => s.source_track === "system") &&
+    meeting.segments.some(s => s.source_track === "microphone");
+  const roleKey = meeting.id + ":" + meeting.revision;
+  const remembered = lastCandidateTrack();
+  const savedTrack = interview?.track_roles_disabled ? "none" : savedRoles?.candidate_track;
+  const choice = trackEdit?.key === roleKey ? trackEdit.choice : savedTrack || remembered || "system";
+  const generate = () => props.onGenerate(dualInterview ? choice : undefined);
   const previousFollowup = meeting.jobs.find(
     (job) => job.kind === "analysis" && hasMinutesFollowup(job.config),
   );
@@ -283,7 +299,7 @@ export default function MinutesView(props: Props) {
               <details>
                 <summary>查看原文依据</summary>
                 <p>
-                  {segment.speaker}：{segment.text}
+                  {speakerDisplay(segment, meetingRoles(meeting)).primary}：{segment.text}
                 </p>
                 {translations?.[sid] && (
                   <p>生成时的中文译文：{translations[sid]}</p>
@@ -417,7 +433,7 @@ export default function MinutesView(props: Props) {
           <button onClick={props.onPreview}>导出预览</button>
           <ActionMenu
             key={artifact?.id ?? meeting.id}
-            label="导出当前显示版本 ↓"
+            label="导出此版本"
             actions={(
               [
                 ["docx", "Word 文档"],
@@ -440,7 +456,7 @@ export default function MinutesView(props: Props) {
           <summary>{draft ? "生成新草稿" : "生成会议纪要"}</summary>
           <div className="minutes-toolbar">
             <label>
-              会议模板
+              纪要模板
               <select
                 aria-label="纪要模板"
                 value={options.template_id}
@@ -469,7 +485,7 @@ export default function MinutesView(props: Props) {
                 !model ||
                 (options.method === "current" && !current)
               }
-              onClick={props.onGenerate}
+              onClick={generate}
             >
               {generating ? "正在生成…" : draft ? "生成新草稿" : "生成会议纪要"}
             </button>
@@ -486,7 +502,25 @@ export default function MinutesView(props: Props) {
               </button>
             )}
           </div>
-          {options.template_id === "online-interview" && (
+          {dualInterview && (
+            <fieldset className="interview-track-settings" disabled={generating || transcriptDirty}>
+              <legend>面试角色</legend>
+              <div className="interview-track-controls">
+                <label><input type="checkbox" checked={choice !== "none"}
+                  onChange={e => setTrackEdit({key: roleKey, choice: e.target.checked ? savedRoles?.candidate_track || remembered || "system" : "none"})}/>
+                  按音轨分配</label>
+                {choice !== "none" && <>
+                  <span>现场麦克风 <strong>{choice === "microphone" ? "候选人" : "面试官"}</strong></span>
+                  <span>线上音频 <strong>{choice === "system" ? "候选人" : "面试官"}</strong></span>
+                  <button type="button" className="text-btn" onClick={() => setTrackEdit({key: roleKey, choice: choice === "system" ? "microphone" : "system"})}>互换角色</button>
+                </>}
+                <button type="button" className="text-btn" onClick={props.onPreparation}>面试准备</button>
+              </div>
+              <small>{choice === "none" ? "本场不按音轨指定角色。" : trackEdit?.key === roleKey ? "生成草稿时保存本场分配。" : savedTrack ? "已保存本场角色分配。" : remembered ? "沿用上次分配，生成时确认。" : "默认分配，生成时确认。"}
+                {choice !== "none" && " 同一音轨有多人时，可在文字稿中逐段标注角色。"}</small>
+            </fieldset>
+          )}
+          {options.template_id === "online-interview" && !dualInterview && (
             <InterviewRolesForm
               key={`${meeting.id}:${meeting.revision}`}
               meeting={meeting}
@@ -603,9 +637,9 @@ export default function MinutesView(props: Props) {
             </p>
           </details>
         </details>
-        {newDraft && (
+        {newDraft && !staleNotice && (
           <div className="analysis-notice">
-            新草稿已保存，当前采用稿未改变。
+            有新草稿可供核对。
             <button onClick={() => props.onSelect(newDraft.id)}>
               查看新草稿
             </button>
@@ -670,11 +704,12 @@ export default function MinutesView(props: Props) {
       {staleNotice && (
         <div className="analysis-notice stale-compact-notice" role="status">
           <span className="stale-notice-text">{staleNotice.message}</span>
+          {newDraft && <button type="button" onClick={() => props.onSelect(newDraft.id)}>查看新草稿</button>}
           <button
             type="button"
             className="notice-action-btn stale-regen-btn"
             disabled={!canRegenerate}
-            onClick={props.onGenerate}
+            onClick={generate}
           >
             {generating ? "正在生成…" : staleNotice.actionLabel}
           </button>
@@ -792,8 +827,13 @@ export default function MinutesView(props: Props) {
               onSeek={props.onSeek}
             />
           )}
+          {!draft.interview && layoutSections.some(s => !s.required && !draft[s.source].length) &&
+            <button type="button" className="text-btn" aria-expanded={expandedEmpty === meeting.id}
+              onClick={() => setExpandedEmpty(expandedEmpty === meeting.id ? undefined : meeting.id)}>
+              {expandedEmpty === meeting.id ? "收起空栏目" : "补充空栏目"}
+            </button>}
           {!draft.interview &&
-            layoutSections.map(
+            layoutSections.filter(s => s.required || draft[s.source].length || expandedEmpty === meeting.id).map(
               ({ id, source: section, title: label, kind }) => {
                 const items = draft[section],
                   table = kind === "decision_table" || kind === "action_table";

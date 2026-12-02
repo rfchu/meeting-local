@@ -1,3 +1,5 @@
+import { rememberCandidateTrack } from "./features/minutes/interviewTracks";
+import type { InterviewTrackChoice } from "./types";
 import ActionMenu from "./components/ActionMenu";
 import MeetingLibrary from "./features/meeting/MeetingLibrary";
 import RuntimeManagement from "./features/management/RuntimeManagement";
@@ -20,6 +22,7 @@ import {
 import { minutesAdoptionBlockReason } from "./features/minutes/presentation";
 import {
   readMinutesOptions,
+  meetingTemplate,
   persistMinutesOptions,
   type MinutesOptions,
 } from "./features/minutes/composition";
@@ -167,7 +170,7 @@ export default function App({
   const [showCitations, setShowCitations] = useState(false);
   const changeMinutesOptions = (value: MinutesOptions) => {
     setMinutesOptions(value);
-    persistMinutesOptions(value);
+    persistMinutesOptions(value, meeting?.id);
   };
   const displayMinutes = (artifact: Artifact<MeetingMinutes> | null) => {
     selectedMinutesRef.current = artifact?.id || null;
@@ -536,6 +539,9 @@ export default function App({
         readMeetingView(id, browserMeetingStorage()),
       );
       const artifact = restored.minutes;
+      const prepared = value.flow?.brief.interview;
+      setMinutesOptions(old => ({ ...old, template_id: meetingTemplate(id, artifact?.payload.template_id,
+        !!(prepared?.role || prepared?.candidate || prepared?.speaker_roles || prepared?.questions || prepared?.job_description)) }));
       setPlaybackRestore(restored);
       setRestoredSegment(
         restored.position > 0
@@ -838,7 +844,7 @@ export default function App({
     revision: number;
     profileId: string;
   }>();
-  const startMinutes = async (fromAnalysis = false) => {
+  const startMinutes = async (fromAnalysis = false, track?: InterviewTrackChoice) => {
     const target = meetingRef.current;
     if (!target || generating) return;
     const existingRecord = target.artifacts.find(
@@ -890,6 +896,7 @@ export default function App({
       setGenerating(true);
       const response = await api.composeMinutes(target.id, {
         ...options,
+        ...(track ? { candidate_track: track, track_revision: target.revision } : {}),
         expected_analysis_id: fromAnalysis
           ? currentAnalysis(target)?.id
           : undefined,
@@ -911,6 +918,7 @@ export default function App({
           : { model: minutesModel }),
         source_minutes_id: selectedMinutesRef.current || undefined,
       });
+      if (track) rememberCandidateTrack(track);
       const fresh = await api.meeting(target.id);
       if (meetingRef.current?.id === target.id) {
         setMeeting(fresh);
@@ -1832,7 +1840,7 @@ export default function App({
                       {(
                         [
                           ["minutes", "智能纪要"],
-                          ["analysis", "深度研判"],
+                          ["analysis", "会后复盘"],
                           ["transcript", "精细校对"],
                         ] as [Workspace, string][]
                       ).map(([key, label]) => (
@@ -1922,6 +1930,13 @@ export default function App({
                       environment={environment}
                       model={analysisModel}
                       onGenerate={() => void generateAnalysis()}
+                      onKeepQuestion={async (aid,index) => {
+                        try {
+                          await api.keepReviewQuestion(meeting.id,aid,index);
+                          const fresh = await api.meeting(meeting.id);
+                          setMeeting(old => old?.id === fresh.id ? { ...old, notes: fresh.notes } : old);
+                        } catch (error) { toast((error as Error).message); }
+                      }}
                       onCompose={() => void startMinutes(true)}
                       composing={generating}
                       onConfigure={() => shell.openManagement("models")}
@@ -2009,7 +2024,7 @@ export default function App({
                             shell.openManagement("models")
                           }
                           onCitations={setShowCitations}
-                          onGenerate={() => void startMinutes()}
+                          onGenerate={(track) => void startMinutes(false, track)}
                           onDraft={(value) => {
                             minutesGeneration.current++;
                             minutesDraftRef.current = {

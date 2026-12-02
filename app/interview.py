@@ -10,8 +10,20 @@ class InterviewSpeakerRoles(BaseModel):
     candidate:str=Field(min_length=1,max_length=200)
     interviewers:list[str]=Field(min_length=1,max_length=20)
 
+    candidate_track:Literal['system','microphone']|None=None
+
     def segment_roles(self,segments):
         from .speaker_labels import with_track_speaker
+        if self.candidate_track:
+            roles = {}
+            for segment in segments:
+                name = (segment.get('speaker') or '').strip()
+                track = segment.get('source_track')
+                if name in ('候选人', '面试官'):
+                    roles[segment['id']] = 'candidate' if name == '候选人' else 'interviewer'
+                elif track in ('system', 'microphone') and not (segment.get('speaker_locked') and name in ('', '未分配')):
+                    roles[segment['id']] = 'candidate' if track == self.candidate_track else 'interviewer'
+            return roles
         speakers={s['id']:with_track_speaker(s).get('speaker') for s in segments}
         interviewers=set(self.interviewers)
         if (self.candidate in interviewers or '未分配' in interviewers|{self.candidate}
@@ -36,6 +48,7 @@ class InterviewPreparation(BaseModel):
     questions:str=Field(default='',max_length=3000)
     job_description:str=Field(default='',max_length=6000)
     speaker_roles:InterviewSpeakerRoles|None=None
+    track_roles_disabled:bool=False
 MAX_EVIDENCE_PER_ITEM = 8
 
 

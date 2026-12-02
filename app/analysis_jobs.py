@@ -40,6 +40,7 @@ class AnalysisJobs:
                 'cloud_confirmed':bool(profile and profile['provider_type']=='cloud' and body.confirm_cloud),
                 'template_version':TEMPLATE_VERSION,'context_window':context_window,'analysis_chunk_mode':chunk_mode,
                 'max_chars':analysis_chunk_chars(context_window,chunk_mode,custom_chars)}
+            if body.decision_review:config['decision_review']=True
             if body.minutes_followup:config['minutes_followup']=body.minutes_followup
             db.execute('INSERT INTO jobs(id,meeting_id,state,stage,config,kind) VALUES(?,?,?,?,?,?)',
                 (jid,mid,'queued','等待分析并生成纪要' if body.minutes_followup else '等待分析',encode(config),'analysis'))

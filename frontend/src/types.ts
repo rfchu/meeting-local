@@ -46,12 +46,15 @@ export interface Revision {
 }
 export type MeetingNoteType =
   "note" | "highlight" | "question" | "decision" | "action";
+export type InterviewTrackChoice = "system" | "microphone" | "none";
 export interface InterviewSpeakerRoles {
+  candidate_track?: "system" | "microphone" | null;
   revision: number;
   candidate: string;
   interviewers: string[];
 }
 export interface InterviewPreparation {
+  track_roles_disabled?: boolean;
   speaker_roles?: InterviewSpeakerRoles | null;
   candidate: string;
   role: string;
@@ -448,6 +451,10 @@ export interface AnalysisItem {
   due_date?: string | null;
 }
 export interface MeetingAnalysis {
+  decision_review?: {
+    source_count: number; total_segments: number; unverified: number;
+    findings: {issue: string; implication: string; question: string; evidence: {segment_id: string; quote: string}[]}[];
+  };
   summary: AnalysisItem[];
   key_points: AnalysisItem[];
   decisions: AnalysisItem[];

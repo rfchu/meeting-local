@@ -45,6 +45,7 @@ class JobInput(BaseModel):
 
 
 class AnalysisJobInput(BaseModel):
+    decision_review: bool=False
     confirm_cloud: bool=False
     expected_provider: ProviderSelection | None=None
     minutes_followup: dict | None=None

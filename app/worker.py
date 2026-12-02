@@ -268,9 +268,24 @@ class Worker:
             results=merged;round_number+=1
         self.check(jid);self.update(jid,'校验原文引用',.96)
         result=results[0];valid_ids={s['id'] for s in segments};validate_citations(result,valid_ids)
+        review = None
+        if config.get('decision_review'):
+            from .decision_review import select_sources, verify_review
+            sources = select_sources(segments, result, int(config.get('max_chars',8000)))
+            if not sources:
+                raise ValueError('文字稿片段超过复盘输入预算，请调整分析分块设置')
+            self.update(jid,'对照原话核查决定与执行条件',.97)
+            validate = lambda raw: verify_review(raw, sources)
+            review = checkpoints.load('decision-review',sources,validate)
+            if review is None:
+                self.boundary(jid)
+                raw = provider.decision_review(model,sources,work/'decision-review',run)
+                review = checkpoints.save('decision-review',raw,sources,validate)
+            review.update(source_count=len(sources), total_segments=len(segments))
+            self.check(jid)
         analysis_id=save_meeting_analysis(self.store,mid,revision,result,{'provider':config.get('provider',{}).get('name','LM Studio'),'provider_type':config.get('provider',{}).get('provider_type','local'),'model':model,
             'template_version':config.get('template_version',TEMPLATE_VERSION),'job':jid,'chunks':len(chunks),
-            'context_window':config.get('context_window'),'max_chars':config.get('max_chars',8000)},job_id=jid,finalize_job=not bool(config.get('minutes_followup')))
+            'context_window':config.get('context_window'),'max_chars':config.get('max_chars',8000)},job_id=jid,finalize_job=not bool(config.get('minutes_followup')),review=review)
         if config.get('minutes_followup'):
             from .minutes_composition import publish_analysis,CompositionSettings
             from .minutes_templates import MinutesTemplate

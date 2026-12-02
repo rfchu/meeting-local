@@ -1187,10 +1187,12 @@ export const api = {
     ),
   deleteNote: (id: string, noteId: string) =>
     request(`/meetings/${id}/notes/${noteId}`, { method: "DELETE" }),
+  keepReviewQuestion: (id: string, artifact: string, index: number) =>
+    request<{id: string}>(`/meetings/${id}/analysis/${artifact}/questions/${index}`, json("POST")),
   analyze: (id: string, body: AnalysisRequest) =>
     request<{ id: string }>(
       `/meetings/${id}/analysis-jobs`,
-      json("POST", body),
+      json("POST", { ...body, decision_review: true }),
     ),
   minutesTemplates: () => request<MinutesTemplate[]>("/minutes-templates"),
   generateMinutes: (id: string, style: string, templateId: string) =>
@@ -1214,6 +1216,8 @@ export const api = {
   composeMinutes: (
     id: string,
     body: import("./features/minutes/composition").MinutesOptions & {
+      candidate_track?: import("./types").InterviewTrackChoice;
+      track_revision?: number;
       expected_analysis_id?: string;
       chinese_record_profile_id?: string;
       confirm_cloud?: boolean;

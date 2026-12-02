@@ -416,3 +416,47 @@ def test_legacy_model_discovery_uses_non_redirecting_transport(monkeypatch):
     monkeypatch.setenv('LM_API_TOKEN','fixture')
     assert LMStudioProvider().models()==['sample']
     assert any(isinstance(handler,NoRedirect) for handler in handlers)
+
+
+def test_review_worker_verifies_quotes_and_exports_questions(client,monkeypatch):
+    class Local:
+        def models(self):return ['sample']
+        def analyze_chunk(self,model,segments,work,run):
+            return MeetingAnalysis(key_points=[AnalysisItem(content='发布安排', source_segment_ids=['s1','s2'])])
+        def decision_review(self,model,sources,work,run):
+            assert [s['id'] for s in sources]==['s1','s2']
+            finding=dict(issue='评审需要哪些输入？',implication='如果依赖完整回归，需要先明确接口稳定时间。',
+                         question='周四要看完整回归还是阶段结果？',evidence=[dict(segment_id='s2',quote='周四再决定')])
+            return {'findings':[finding,dict(finding,evidence=[dict(segment_id='s1',quote='周五已获批')])]}
+    monkeypatch.setattr('app.worker.LMStudioProvider',Local)
+    mid=upload(client)
+    store=client.app.state.store
+    segments=[dict(id='s1',start=0,end=1,speaker='甲',source_track='system',text='希望周五上线。'),
+              dict(id='s2',start=1,end=3,speaker='乙',source_track='microphone',text='周四再决定，先看回归。')]
+    store.save_revision(mid,segments,'manual')
+    jid=uid()
+    store.execute("INSERT INTO jobs(id,meeting_id,state,stage,config,kind) VALUES(?,?,'running','test',?,'analysis')",
+                  (jid,mid,encode(dict(revision=1,model='sample',decision_review=True))))
+    client.app.state.worker.process(store.one('SELECT * FROM jobs WHERE id=?',(jid,)))
+    review=client.get(f'/api/meetings/{mid}/analysis/export/json').json()['analysis']['decision_review']
+    assert (review['source_count'],review['total_segments'],review['unverified'])==(2,2,1)
+    assert len(review['findings'])==1 and review['findings'][0]['evidence'][0]['segment_id']=='s2'
+    markdown=client.get(f'/api/meetings/{mid}/analysis/export/md').text
+    assert '周四要看完整回归还是阶段结果' in markdown and '00:01 周四再决定' in markdown
+    assert '周五已获批' not in markdown
+    aid=store.one("SELECT id FROM artifacts WHERE meeting_id=? AND kind='meeting_analysis'",(mid,))['id']
+    endpoint=f'/api/meetings/{mid}/analysis/{aid}/questions/0'
+    assert client.post(endpoint).json()==client.post(endpoint).json()
+    notes=client.get(f'/api/meetings/{mid}').json()['notes']
+    assert len(notes)==1 and notes[0]['raw_text']==review['findings'][0]['question']
+    assert notes[0]['note_scope']=='personal' and notes[0]['captured_at']==1
+    store.save_revision(mid,segments,'manual')
+    assert client.post(endpoint).status_code==409
+
+
+def test_review_can_be_empty_and_selects_closing_statement_under_budget():
+    from app.decision_review import select_sources,verify_review
+    segments=[dict(id=f's{i}',text='议题讨论'*15) for i in range(20)]
+    picked=select_sources(segments,MeetingAnalysis(),220)
+    assert 0<len(picked)<20 and picked[-1]['id']=='s19'
+    assert verify_review({'findings':[]},picked)=={'findings':[],'unverified':0}

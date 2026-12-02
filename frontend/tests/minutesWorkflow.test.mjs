@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 const compiled=await build({entryPoints:[new URL('../src/utils.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false});
 const {latestMinutes,currentMinutes}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 const composition=await build({entryPoints:[new URL('../src/features/minutes/composition.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false});
-const {readMinutesOptions,persistMinutesOptions}=await import('data:text/javascript;base64,'+Buffer.from(composition.outputFiles[0].text).toString('base64'));
+const {readMinutesOptions,persistMinutesOptions,meetingTemplate}=await import('data:text/javascript;base64,'+Buffer.from(composition.outputFiles[0].text).toString('base64'));
 const presentation=await build({entryPoints:[new URL('../src/features/minutes/presentation.ts',import.meta.url).pathname],bundle:true,format:'esm',write:false});
 const {resolveMinutesStaleNotice,resolveAnalysisStaleNotice}=await import('data:text/javascript;base64,'+Buffer.from(presentation.outputFiles[0].text).toString('base64'));
 test('new draft never silently replaces adopted minutes; stale adopted version remains viewable',()=>{
@@ -27,6 +27,11 @@ test('generation preferences persist without keeping an obsolete derivation sour
   const data=new Map();globalThis.localStorage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
   persistMinutesOptions({template_id:'project-weekly',detail_level:'brief',audience:'internal',method:'current'});
   assert.deepEqual(readMinutesOptions(),{template_id:'project-weekly',detail_level:'brief',audience:'internal',method:'ai'});
+  persistMinutesOptions({template_id:'online-interview',detail_level:'brief',audience:'internal',method:'ai'}, 'previous');
+  assert.equal(meetingTemplate('previous'), 'online-interview');
+  assert.equal(meetingTemplate('new'), 'general-meeting');
+  assert.equal(meetingTemplate('existing', 'customer-interview'), 'customer-interview');
+  assert.equal(meetingTemplate('prepared', undefined, true), 'online-interview');
   data.set('tingji.minutes.options.v1','broken');
   assert.equal(readMinutesOptions().method,'ai');
   delete globalThis.localStorage;
