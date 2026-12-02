@@ -100,15 +100,22 @@ final class WorkspaceController: NSObject, NSWindowDelegate, WKNavigationDelegat
         }
     }
     func updateConnection(_ verified: Bool) {
+        let reconnected = verified && !valid
         valid = verified
         webView.isHidden = !verified || !prepared || contentFailed
         shield.isHidden = verified && prepared && !contentFailed
         if !verified { webView.stopLoading(); shield.stringValue = "服务连接无法核对，工作区已暂停。\n请在「听记」菜单或菜单栏检查服务状态与连接设置。" }
         else if contentFailed { shield.stringValue = "页面进程已结束，请核对已保存内容，再明确重新载入。" }
         else if prepared && webView.url == nil { webView.load(URLRequest(url: initialURL)) }
+        else if reconnected { notifyWorkspaceResume() }
         previews.forEach { $0.updateConnection(verified) }
     }
     func show() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    func windowDidBecomeKey(_ notification: Notification) { notifyWorkspaceResume() }
+    private func notifyWorkspaceResume() {
+        guard valid, prepared, !previewOnly, !contentFailed, policy.allows(webView.url), webView.url?.path == "/" else { return }
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('tingji-workspace-resume')); void 0")
+    }
     func loadedFrontendEntry(completion: @escaping (String?) -> Void) {
         guard valid, prepared, !contentFailed, policy.allows(webView.url), webView.url?.path == "/" else {
             completion(nil)

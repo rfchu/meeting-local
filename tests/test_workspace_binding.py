@@ -14,6 +14,8 @@ def test_legacy_browser_contract_is_unchanged(pair):
     _,_,a,_=pair
     assert a.get('/api/runtime/host').status_code==200
     assert 'permissions-policy' not in a.get('/').headers
+    for entry in ('/', '/index.html'):
+        assert a.get(entry).headers['cache-control'] == 'no-store'
 
 
 def test_matching_binding_and_permission_policy(pair):
@@ -21,7 +23,7 @@ def test_matching_binding_and_permission_policy(pair):
     assert a.get('/api/meetings').status_code==200
     assert 'microphone=()' in a.get('/').headers['permissions-policy']
 
-@pytest.mark.parametrize('path',['/','/api/meetings','/api/runtime/host','/assets/missing.js'])
+@pytest.mark.parametrize('path',['/','/index.html','/api/meetings','/api/runtime/host','/assets/missing.js'])
 def test_mismatched_binding_blocks_all_routes(pair,path):
     left,_,_,b=pair;b.cookies.set('tingji_workspace_binding',workspace_binding(left.state.paths))
     response=b.get(path);assert response.status_code==409 and response.json()['detail']['code']=='workspace_mismatch'

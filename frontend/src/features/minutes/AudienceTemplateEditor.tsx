@@ -21,7 +21,7 @@ export default function AudienceTemplateEditor({
   const template = query.data;
   const columns = draft ?? template?.columns ?? [];
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details data-pending-edit={!!draft || saving} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         自定义栏目 {template?.version ? `· v${template.version}` : ""}
       </summary>

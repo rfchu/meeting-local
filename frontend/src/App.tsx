@@ -1,3 +1,4 @@
+import { onWorkspaceResume, watchWorkspaceBuild } from "./workspaceFreshness";
 import { rememberCandidateTrack } from "./features/minutes/interviewTracks";
 import type { InterviewTrackChoice } from "./types";
 import ActionMenu from "./components/ActionMenu";
@@ -117,7 +118,7 @@ export default function App({
         const res = await fetch("/api/runtime/workspace-mode");
         if (res.ok) {
           const data = (await res.json()) as { mode: string };
-          if (data.mode !== "browser") setSessionExpired(true);
+          setSessionExpired(data.mode !== "browser");
         } else if (res.status === 403) {
           setSessionExpired(true);
         }
@@ -126,7 +127,8 @@ export default function App({
       }
     };
     const timer = window.setInterval(checkSession, 30_000);
-    return () => window.clearInterval(timer);
+    const unsubscribe = onWorkspaceResume(checkSession);
+    return () => { window.clearInterval(timer); unsubscribe(); };
   }, [browserWorkspace]);
   const [actionsFocus, setActionsFocus] = useState(false);
   const [deliveryFocus, setDeliveryFocus] = useState(false);
@@ -239,6 +241,23 @@ export default function App({
   const transcriptGeneration = useRef(0),
     minutesGeneration = useRef(0);
   meetingRef.current = meeting;
+  const canSwitchBuild = shell.route.kind === "meeting" && !shell.modal && !shell.recordingLocked
+    && !sessionExpired && !uploading && !generating && !reviewBusy && !saveIssue && !mergeTarget
+    && !transcriptDirty && !minutesDirty && !savingTranscript && !savingMinutes;
+  useEffect(() => {
+    if (!canSwitchBuild) return;
+    return watchWorkspaceBuild(() =>
+      !editBase.current && !saveInFlight.current && !minutesDraftRef.current.dirty && !minutesSaveTask.current
+      && !document.querySelector('dialog[open], [role="dialog"], [data-pending-edit="true"], [aria-modal="true"]')
+      && !document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')
+      && !Array.from(document.querySelectorAll("audio, video")).some(el => !(el as HTMLMediaElement).paused)
+    );
+  }, [canSwitchBuild]);
+  useEffect(() => onWorkspaceResume(() => {
+    for (const key of ["meetings", "environment", "recording-recoveries"]) {
+      void client.refetchQueries({ queryKey: [key], type: "active" }, { cancelRefetch: false });
+    }
+  }), [client]);
   const toast = useCallback((text: string) => {
     setToastText(text);
     window.clearTimeout(toastTimer.current);
@@ -620,7 +639,7 @@ export default function App({
     const controller = new AbortController();
     const busy = meeting.jobs.some(j => ["running", "queued"].includes(j.state))
       || ["waiting", "running"].includes(meeting.minutes_generation?.state ?? "");
-    const poll = window.setInterval(async () => {
+    const poll = async () => {
       if (pending || document.hidden) return;
       pending = true;
       try {
@@ -631,6 +650,8 @@ export default function App({
         const generated = latestMinutes(fresh),
           previous = latestMinutes(meetingRef.current);
         if (
+          !minutesDraftRef.current.dirty &&
+          !minutesSaveTask.current &&
           !minutesDirty &&
           !savingMinutes &&
           meetingRef.current?.id === fresh.id &&
@@ -643,15 +664,17 @@ export default function App({
         setMeeting((old) => {
           if (!old || old.id !== fresh.id) return old;
           if (fresh.revision < old.revision) return old;
-          if (!editBase.current && !transcriptDirty && fresh.revision > old.revision) return fresh;
+          if (!editBase.current && !transcriptDirty) return fresh;
           return { ...fresh, segments: old.segments, revision: old.revision };
         });
       } catch {
         /* next poll retries */
       }
       finally { pending = false; }
-    }, busy ? 2500 : 15000);
-    return () => { cancelled = true; controller.abort(); window.clearInterval(poll); };
+    };
+    const interval = window.setInterval(poll, busy ? 2500 : 15000);
+    const unsubscribe = onWorkspaceResume(poll);
+    return () => { cancelled = true; controller.abort(); window.clearInterval(interval); unsubscribe(); };
   }, [meeting?.id, meeting?.jobs[0]?.state, meeting?.minutes_generation?.state, transcriptDirty, minutesDirty, savingMinutes]);
 
   const upload = async (file: File) => {
@@ -929,7 +952,7 @@ export default function App({
         response.job_id
           ? options.method === "analysis"
             ? "已排队分析，完成后保存纪要草稿"
-            : "纪要任务已排队，完成后自动保存草稿；刷新页面可继续查看"
+            : "纪要任务已排队，完成后草稿会自动出现"
           : response.artifact?.id === fresh.active_minutes_id
             ? "会议纪要已生成，可核对编辑后导出"
             : "新草稿已保存；当前采用稿保持不变，可查看、对比后采用",

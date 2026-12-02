@@ -87,6 +87,8 @@ def register_local_only(app):
             if api_blocked or write_from_other_origin:
                 return JSONResponse({'detail':'此操作请在听记 App 中完成'},status_code=403)
         result=await call_next(request)
+        if path in ('/', '/index.html'):
+            result.headers['Cache-Control'] = 'no-store'
         if binding is not None or browser:result.headers['Permissions-Policy']='camera=(), microphone=(), display-capture=(), geolocation=()'
         if browser:
             preview = (request.method == 'GET' and result.status_code == 200
