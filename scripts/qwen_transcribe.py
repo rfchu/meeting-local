@@ -114,8 +114,11 @@ def main():
     raw['alignment']=items
     output.with_suffix('.raw.json').write_text(json.dumps(raw,ensure_ascii=False,indent=2))
     if args.draft:segments=[{'start':0,'end':duration,'text':text,'speaker':'未分配'}] if text else [];warning=None
+    elif args.language=='ja':
+        segments=[{'start':0,'end':duration,'text':text,'speaker':'未分配','timestamp_precision':'chunk'}] if text.strip() else []
+        warning=None
     else:segments,warning=aligned_or_chunk(text,items,duration)
-    raw['timestamp_mode']='chunk' if args.draft or warning else 'forced_alignment'
+    raw['timestamp_mode']='chunk' if args.draft or args.language=='ja' or warning else 'forced_alignment'
     if warning:raw['alignment_warning']=warning
     payload={**raw,'segments':segments,'elapsed_seconds':time.monotonic()-started}
     temp=output.with_suffix('.tmp');temp.write_text(json.dumps(payload,ensure_ascii=False,indent=2));temp.replace(output)

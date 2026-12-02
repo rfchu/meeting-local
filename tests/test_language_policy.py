@@ -177,7 +177,7 @@ def test_editorial_job_freezes_output_language(tmp_path, monkeypatch):
         assert not document['title'].endswith('会议纪要')
 
 
-def test_experimental_language_is_limited_to_reviewable_batch_drafts(tmp_path, monkeypatch):
+def test_japanese_uses_full_qwen_transcription(tmp_path, monkeypatch):
     monkeypatch.setattr(QwenMLX, 'ready', lambda self: True)
     app = create_app(tmp_path, start_worker=False)
     store = app.state.store
@@ -188,11 +188,72 @@ def test_experimental_language_is_limited_to_reviewable_batch_drafts(tmp_path, m
         url = f'/api/meetings/{mid}/jobs'
         assert client.put('/api/meeting-preparation', json={'source_language': 'ja'}).status_code == 200
         for options in ({'engine': 'whisper'}, {'completion_mode': 'quick'},
-                        {'recording_handoff': True}, {'diarization': True}):
+                        {'diarization': True}):
             assert client.post(url, json={'source_language': 'ja', 'engine': 'qwen', **options}).status_code == 422
         response = client.post(url, json={'source_language': 'ja', 'engine': 'qwen'})
         assert response.status_code == 201, response.text
         config = json.loads(store.one('SELECT config FROM jobs WHERE id=?', (response.json()['id'],))['config'])
         assert identity_language(config['engine_identity']) == 'ja'
         assert (config['chunk_seconds'], config['chunk_overlap']) == (30, 0)
-        assert client.get(f'/api/meetings/{mid}').json()['flow']['brief'].get('source_language') != 'ja'
+        assert client.get(f'/api/meetings/{mid}').json()['flow']['brief'].get('source_language') == 'ja'
+
+
+def test_japanese_recording_handoff_publishes_and_protects_reviewed_text(tmp_path, monkeypatch):
+    import wave
+    from app.analysis import AIMinutesBasicInfo, AIMinutesResult, AnalysisItem
+    from app.auto_minutes import LMStudioProvider
+
+    original = '田中さんは金曜日までに資料を提出してください。'
+    monkeypatch.setattr(QwenMLX, 'ready', lambda self: True)
+    def recognize(self, audio, output, run):
+        assert self.language == 'ja'
+        return [dict(start=0, end=1, text=original, speaker='未分配', timestamp_precision='chunk')]
+    monkeypatch.setattr(QwenMLX, 'transcribe', recognize)
+    monkeypatch.setattr(LMStudioProvider, 'resolve_model', lambda self, model: 'test')
+    def summarize(self, model, segments, metadata, work, run):
+        assert metadata['composition']['output_language'] == 'en'
+        assert segments[0]['text'] == original
+        ids = [segments[0]['id']]
+        return AIMinutesResult(basic_info=AIMinutesBasicInfo(topic='Delivery', source_segment_ids=ids),
+                               core_content=[AnalysisItem(content='Tanaka will submit the documents by Friday.', source_segment_ids=ids)])
+    monkeypatch.setattr(LMStudioProvider, 'generate_ai_minutes', summarize)
+    app = create_app(tmp_path, start_worker=False)
+    store = app.state.store
+    def process(job):
+        store.execute("UPDATE jobs SET state='running' WHERE id=?", (job,))
+        app.state.worker.process(store.one('SELECT * FROM jobs WHERE id=?', (job,)))
+    with TestClient(app) as client:
+        mid = RecordingStore(store).create('audio/wav')['id']
+        folder = store.directory(mid)
+        folder.mkdir()
+        with wave.open(str(folder/'original'), 'wb') as wav:
+            wav.setparams((1, 2, 16000, 0, 'NONE', ''))
+            wav.writeframes(bytes(32000))
+        store.execute('INSERT INTO meetings(id,title,filename) VALUES(?,?,?)', (mid,'Meeting','test.wav'))
+        url = f'/api/meetings/{mid}'
+        client.put(url+'/brief',json={'source_language':'ja','output_language':'en'}).raise_for_status()
+        body = {'engine':'qwen', 'recording_handoff':True, 'minutes_followup':{}}
+        job = client.post(url+'/jobs',json=body)
+        job.raise_for_status()
+        jid = job.json()['id']
+        process(jid)
+        assert client.post(url+'/jobs',json=body).json() == {'id':jid,'reused':True}
+        minutes = store.one("SELECT id FROM jobs WHERE meeting_id=? AND kind='minutes'",(mid,))
+        process(minutes['id'])
+        detail = client.get(url).json()
+        segment = detail['segments'][0]
+        assert segment['text'] == original and detail['revision'] == 1
+        adopted = next(a['payload'] for a in detail['artifacts'] if a['id']==detail['active_minutes_id'])
+        assert adopted['output_language'] == 'en' and adopted['conclusions'][0]['source_segment_ids'] == [segment['id']]
+        segment['text'] += '（校正済み）'
+        client.put(url+'/transcript',json={'revision':1,'segments':[segment]}).raise_for_status()
+        bilingual = client.get(url+'/chinese-record')
+        bilingual.raise_for_status()
+        assert bilingual.json()['items'][0]['status'] == 'pending'
+        again = client.post(url+'/jobs',json={'engine':'qwen','source_language':'ja','minutes_followup':{}})
+        again.raise_for_status()
+        process(again.json()['id'])
+        detail = client.get(url).json()
+        assert detail['revision'] == 2 and detail['segments'][0]['text'] == segment['text']
+        assert next(a for a in detail['artifacts'] if a['kind']=='transcript_candidate')['payload'][0]['text'] == original
+        assert len(store.all("SELECT id FROM jobs WHERE meeting_id=? AND kind='minutes'",(mid,))) == 1

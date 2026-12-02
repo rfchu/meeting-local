@@ -430,15 +430,16 @@ class Worker:
             state=db.execute('SELECT state FROM jobs WHERE id=?',(jid,)).fetchone()
             if state['state']!='running': raise Cancelled()
             current=db.execute('SELECT revision FROM meetings WHERE id=?',(mid,)).fetchone()['revision']
-            if experimental or current != config['base_revision']:
+            if current != config['base_revision'] or (experimental and current > 0):
                 db.execute('INSERT INTO artifacts(id,meeting_id,revision,kind,payload,provenance) VALUES(?,?,?,?,?,?)',(uid(),mid,current,'transcript_candidate',encode(segments),source_meta))
-                db.execute("UPDATE jobs SET stage=?,state='completed',progress=1 WHERE id=?",(('实验性原文草稿已生成' if experimental else '已生成候选稿，校对内容已保留')+('；自动纪要未启动' if config.get('minutes_followup') else ''),jid))
+                db.execute("UPDATE jobs SET stage=?,state='completed',progress=1 WHERE id=?",(('日语候选稿已生成，已有文字稿已保留' if experimental else '已生成候选稿，校对内容已保留')+('；自动纪要未启动' if config.get('minutes_followup') else ''),jid))
             else:
                 rev=current+1; payload=encode(segments)
                 db.execute('INSERT INTO revisions(meeting_id,revision,segments,source) VALUES(?,?,?,?)',(mid,rev,payload,source_meta))
                 db.execute('UPDATE meetings SET revision=?,segments=? WHERE id=?',(rev,payload,mid))
                 warning_count=sum(bool(s.get('alignment_warning')) for s in segments)
                 stage='快速文字稿完成，可再精细处理' if config.get('completion_mode')=='quick' else ('转写完成，部分时间待校准' if warning_count else '转写完成')
+                if experimental:stage='日语文字稿已生成，按音频片段定位'
                 if unresolved:
                     stage=f'快速文字稿完成，{len(unresolved)} 段语言待确认，可指定语言重新转写'
                 db.execute("UPDATE jobs SET state='completed',stage=?,progress=1 WHERE id=?",(stage,jid))

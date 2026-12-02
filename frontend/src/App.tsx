@@ -207,7 +207,7 @@ export default function App({
   };
   const [transcriptionLanguage, setTranscriptionLanguage] =
     useState<TranscriptionLanguage>("auto");
-  const experimentalTranscription = transcriptionLanguage === "ja";
+  const japaneseTranscription = transcriptionLanguage === "ja";
   useEffect(() => {
     if (meeting)
       setTranscriptionLanguage(
@@ -226,7 +226,7 @@ export default function App({
   const [engine, setEngine] = useModelChoice("transcription", meeting?.id),
     [diarization, setDiarization] = useState(false),
     [numSpeakers, setNumSpeakers] = useState(0);
-  const transcriptionEngine = experimentalTranscription ? "qwen" : engine;
+  const transcriptionEngine = japaneseTranscription ? "qwen" : engine;
   const pausePlaybackRef = useRef<(() => void) | null>(null);
   const seekRef = useRef<
       | ((time: number, track?: import("./types").SourceTrack | null) => void)
@@ -714,6 +714,7 @@ export default function App({
           engine,
           diarization,
           numSpeakers,
+          created.flow?.brief.source_language ?? undefined,
         );
         if (plan) {
           const profile = envQuery.data?.analysis.profiles.find(
@@ -807,7 +808,7 @@ export default function App({
     try {
       await saveTranscript();
       if (
-        !experimentalTranscription &&
+        !japaneseTranscription &&
         meeting.revision &&
         !confirm(
           "重新转写会生成新的模型文稿版本。现有校对稿保留在历史版本中，继续吗？",
@@ -817,8 +818,8 @@ export default function App({
       await api.transcribe(meeting.id, {
         engine: transcriptionEngine,
         source_language: transcriptionLanguage,
-        diarization: !experimentalTranscription && diarization,
-        num_speakers: experimentalTranscription ? 0 : numSpeakers,
+        diarization: !japaneseTranscription && diarization,
+        num_speakers: japaneseTranscription ? 0 : numSpeakers,
       });
       setMeeting(await api.meeting(meeting.id));
     } catch (error) {
@@ -1446,7 +1447,7 @@ export default function App({
                       <select
                         value={transcriptionEngine}
                         disabled={
-                          transcriptionRunning || experimentalTranscription
+                          transcriptionRunning || japaneseTranscription
                         }
                         onChange={(e) => setEngine(e.target.value)}
                       >
@@ -1469,10 +1470,9 @@ export default function App({
                         )}
                       </select>
                     </label>
-                    {experimentalTranscription ? (
+                    {japaneseTranscription ? (
                       <p className="muted">
-                        使用本机千问生成独立原文草稿，按约 30
-                        秒音频块回听。姓名、数字和外语插句请人工核对。
+                        日语原文按约 30 秒的音频片段定位，可逐段回听和校对。
                         {!engineReady && " 请先安装本机千问模型。"}
                       </p>
                     ) : (
@@ -1505,8 +1505,8 @@ export default function App({
                       disabled={transcriptionRunning || !engineReady}
                       onClick={() => void startTranscription()}
                     >
-                      {experimentalTranscription
-                        ? "生成多语种草稿"
+                      {japaneseTranscription
+                        ? "转写日语原文"
                         : "开始转写"}
                     </button>
                   </div>
@@ -1548,7 +1548,7 @@ export default function App({
                       <select
                         value={transcriptionEngine}
                         disabled={
-                          transcriptionRunning || experimentalTranscription
+                          transcriptionRunning || japaneseTranscription
                         }
                         onChange={(e) => setEngine(e.target.value)}
                       >
@@ -1571,9 +1571,9 @@ export default function App({
                         )}
                       </select>
                     </label>
-                    {experimentalTranscription ? (
+                    {japaneseTranscription ? (
                       <p className="muted">
-                        使用本机千问生成独立原文草稿，按约 30 秒音频块回听。
+                        日语按音频片段定位。已有文字稿时，结果另存为候选稿。
                       </p>
                     ) : (
                       <div className="diarization-row">
@@ -1611,8 +1611,8 @@ export default function App({
                         await startTranscription();
                       }}
                     >
-                      {experimentalTranscription
-                        ? "生成多语种草稿"
+                      {japaneseTranscription
+                        ? "转写日语原文"
                         : "确认重新转写"}
                     </button>
                   </div>

@@ -118,8 +118,12 @@ export function transcriptionOptions(
   formalEngine: string,
   diarization: boolean,
   numSpeakers: number,
+  sourceLanguage?: SourceLanguage,
 ) {
   if (mode === "none") return null;
+  if (sourceLanguage === "ja") {
+    return { engine: "qwen", completion_mode: "full" as const, diarization: false, num_speakers: 0 };
+  }
   return {
     engine: mode === "quick" ? draftEngine : formalEngine,
     completion_mode: mode,

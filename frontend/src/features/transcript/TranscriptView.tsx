@@ -245,6 +245,8 @@ export default function TranscriptView({
           (previous.text.trim().length <= 18 || item.text.trim().length <= 18);
       if (
         previous &&
+        previous.timestamp_precision !== "chunk" &&
+        item.timestamp_precision !== "chunk" &&
         !previous.alignment_warning &&
         !item.alignment_warning &&
         !previous.speaker_locked &&

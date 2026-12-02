@@ -22,6 +22,10 @@ test('Corrupt, old and unsupported preferences restore safe defaults',()=>{
   assert.equal(saveRecordingPreferences({setItem:()=>{throw Error('denied');}},DEFAULT_RECORDING_PREFERENCES),false);
 });
 test('Save-only does not enqueue ASR; quick and full retain intended engine and diarization',()=>{
+  for (const mode of ['quick','full']) {
+    assert.deepEqual(transcriptionOptions(mode,'whisper','whisper',true,3,'ja'),{engine:'qwen',completion_mode:'full',diarization:false,num_speakers:0});
+  }
+  assert.equal(transcriptionOptions('none','qwen','whisper',true,3,'ja'),null);
   assert.equal(transcriptionOptions('none','qwen','whisper',true,3),null);
   assert.deepEqual(transcriptionOptions('quick','qwen','whisper',true,3),{engine:'qwen',completion_mode:'quick',diarization:false,num_speakers:3});
   assert.deepEqual(transcriptionOptions('full','qwen','whisper',true,3),{engine:'whisper',completion_mode:'full',diarization:true,num_speakers:3});

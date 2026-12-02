@@ -471,8 +471,8 @@ def register_routes(app,services:ApplicationServices):
         language=body.source_language or meeting_languages(store,mid)['source_language']
         experimental=language in EXPERIMENTAL_TRANSCRIPTION_LANGUAGES
         if experimental and (body.engine != 'qwen' or body.completion_mode != 'full'
-                             or body.recording_handoff or body.minutes_followup or body.diarization):
-            raise HTTPException(422,'实验性语言仅支持千问会后原文草稿，请关闭快速完成、自动区分发言人与自动纪要')
+                             or body.diarization):
+            raise HTTPException(422,'日语会后转写需要千问完整转写，请关闭快速完成与自动区分发言人')
         # One durable handoff per recording. Retries after response loss return the
         # original job, even after completion/cancellation; explicit reprocessing
         # continues to use ordinary jobs and never silently changes the first plan.
@@ -493,7 +493,7 @@ def register_routes(app,services:ApplicationServices):
             db.execute('BEGIN IMMEDIATE')
             if body.recording_handoff and db.execute('SELECT id FROM jobs WHERE id=?',(jid,)).fetchone():return {'id':jid,'reused':True}
             if db.execute("SELECT 1 FROM jobs WHERE meeting_id=? AND state IN ('running','queued')",(mid,)).fetchone(): raise HTTPException(409,'已有任务正在处理')
-            if body.source_language is not None and not experimental:
+            if body.source_language is not None and (not experimental or not row['revision']):
                 current_brief=meeting_flow.brief(db,mid)
                 meeting_flow.save_brief(db,mid,{**current_brief,'source_language':language})
             db.execute('INSERT INTO jobs(id,meeting_id,state,stage,config) VALUES(?,?,?,?,?)',(jid,mid,'queued','等待处理',encode({'engine':body.engine,'source_language':language,'chunk_seconds':30 if experimental else provider.chunk_seconds,'chunk_overlap':0 if experimental else 2,'punctuation':provider.needs_punctuation,'diarization':body.diarization,'num_speakers':body.num_speakers,'base_revision':row['revision'],'engine_identity':provider.identity(),'pipeline_version':2,'minutes_followup':followup,'completion_mode':body.completion_mode,'live_snapshot':live_results.snapshot(mid,body.engine,language) if body.completion_mode=='quick' else []})))

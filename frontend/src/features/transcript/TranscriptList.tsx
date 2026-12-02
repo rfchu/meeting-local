@@ -154,6 +154,9 @@ const Row = memo(function Row({
               <IconAlertTriangle size={12} /> 待核对边界
             </span>
           )}
+          {segment.timestamp_precision === "chunk" && !segment.alignment_warning && (
+            <span className="source-track-pill">按音频片段定位</span>
+          )}
           {segment.alignment_warning && (
             <span
               className="warning-pill alignment"

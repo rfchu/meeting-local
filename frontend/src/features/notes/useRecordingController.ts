@@ -736,7 +736,7 @@ export function useRecordingController({
     setCompleting(true);
     try {
       await onComplete(id, {
-        mode: briefRef.current.source_language === "ja" ? "none" : mode,
+        mode,
         engine,
         goal: mode === "none" ? "transcript" : postGoal,
       });
@@ -1170,8 +1170,7 @@ export function useRecordingController({
       if (
         allowAutoProcess &&
         autoProcess &&
-        !processingDeferredRef.current &&
-        briefRef.current.source_language !== "ja"
+        !processingDeferredRef.current
       ) {
         try {
           const receipt = await api.recordingCompletion(

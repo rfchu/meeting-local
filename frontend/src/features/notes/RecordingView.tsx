@@ -343,8 +343,7 @@ export default function RecordingView({
               onClick={endGuide.request}
             >
               ■{" "}
-              {brief.source_language !== "ja" &&
-              autoProcess &&
+              {autoProcess &&
               !processingDeferredRef.current
                 ? "结束并整理"
                 : "结束录音"}

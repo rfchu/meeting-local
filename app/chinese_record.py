@@ -210,8 +210,15 @@ def meeting_record_in(db, mid):
     ).fetchone()
     if not row:
         raise FileNotFoundError('会议不存在')
+    provenance = row['source']
+    if provenance == 'manual':
+        previous = db.execute(
+            "SELECT source FROM revisions WHERE meeting_id=? AND revision<? AND source!='manual' ORDER BY revision DESC LIMIT 1",
+            (mid, row['revision']),
+        ).fetchone()
+        provenance = previous['source'] if previous else None
     try:
-        source = json.loads(row['source']) if row['source'] else None
+        source = json.loads(provenance) if provenance else None
     except ValueError:
         source = None
     hint = source.get('language', 'auto') if isinstance(source, dict) else 'auto'
