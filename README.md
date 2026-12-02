@@ -54,7 +54,7 @@
 
 ### 方式一：下载预编译应用与模型包（推荐）
 
-1. 从 Release 页面下载最新版本产物（提供 [Gitea 镜像](https://git.seeknow.cn:8010/crf/meeting-local/releases/tag/v0.4.0) 或 [GitHub Releases](https://github.com/rfchu/meeting-local/releases/tag/v0.4.0)）：
+1. 从 Release 页面下载最新版本产物（提供 [GitHub Releases](https://github.com/rfchu/meeting-local/releases/tag/v0.4.0)）：
    - `Tingji-v0.4.0-macOS.zip`（原生 macOS 桌面工作台，解压后拖入 `/Applications` 即可运行）
    - `TingjiCapture-v0.4.0-macOS.zip`（双轨低延迟音频采集器）
    - `Tingji-Models-v0.1.0.zip`（完整端侧离线模型包，由于单文件体积限制以 1.8GB 分卷提供 `part-aa`、`part-ab`、`part-ac`）
