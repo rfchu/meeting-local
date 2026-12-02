@@ -446,6 +446,13 @@ def test_review_worker_verifies_quotes_and_exports_questions(client,monkeypatch)
     assert '周五已获批' not in markdown
     aid=store.one("SELECT id FROM artifacts WHERE meeting_id=? AND kind='meeting_analysis'",(mid,))['id']
     endpoint=f'/api/meetings/{mid}/analysis/{aid}/questions/0'
+    finding=review['findings'][0]
+    for evidence in ([],[{'segment_id':'missing','quote':'周四'}],[{'segment_id':'s2','quote':'未说过的话'}]):
+        payload={'decision_review':{'findings':[dict(finding,evidence=evidence)]}}
+        store.execute('UPDATE artifacts SET payload=? WHERE id=?',(encode(payload),aid))
+        assert client.post(endpoint).status_code==409
+        assert client.get(f'/api/meetings/{mid}').json()['notes']==[]
+    store.execute('UPDATE artifacts SET payload=? WHERE id=?',(encode({'decision_review':review}),aid))
     assert client.post(endpoint).json()==client.post(endpoint).json()
     notes=client.get(f'/api/meetings/{mid}').json()['notes']
     assert len(notes)==1 and notes[0]['raw_text']==review['findings'][0]['question']

@@ -587,15 +587,28 @@ def register_routes(app,services:ApplicationServices):
             db.execute('BEGIN IMMEDIATE')
             row=db.execute("SELECT a.payload,m.segments FROM artifacts a JOIN meetings m ON m.id=a.meeting_id AND m.revision=a.revision WHERE a.id=? AND m.id=? AND a.kind='meeting_analysis'",(aid,mid)).fetchone()
             if not row:raise HTTPException(409,'复盘对应的文字稿已变化，请刷新')
-            findings=(json.loads(row['payload']).get('decision_review') or {}).get('findings',[])
+            review=json.loads(row['payload']).get('decision_review') or {}
+            findings=review.get('findings',[]) if isinstance(review,dict) else None
+            if not isinstance(findings,list):raise HTTPException(409,'追问依据不可用，请重新生成复盘')
             if not 0 <= index < len(findings):raise HTTPException(404,'追问不存在')
             key=f'review-{aid}-{index}'
             existing=db.execute('SELECT id FROM meeting_notes WHERE meeting_id=? AND client_id=?',(mid,key)).fetchone()
             if existing:return {'id':existing['id']}
-            item=findings[index];ref=item['evidence'][0]
-            source=next(s for s in json.loads(row['segments']) if s['id']==ref['segment_id'])
+            from ..decision_review import Finding
+            from pydantic import ValidationError
+            try:
+                finding=Finding.model_validate(findings[index])
+            except ValidationError:
+                raise HTTPException(409,'追问依据不可用，请重新生成复盘')
+            sources={s['id']:s for s in json.loads(row['segments'])}
+            for evidence in finding.evidence:
+                segment=sources.get(evidence.segment_id)
+                if not segment or not evidence.quote.strip() or evidence.quote not in segment['text']:
+                    raise HTTPException(409,'追问对应的原文依据已变化，请刷新')
+            ref=finding.evidence[0]
+            source=sources[ref.segment_id]
             nid=insert_note(db,mid,dict(client_id=key,captured_at=source['start'],note_type='question',
-                raw_text=item['question'],note_scope='personal',shorthand_quote=ref['quote'],shorthand_track=source.get('source_track') or ''))
+                raw_text=finding.question,note_scope='personal',shorthand_quote=ref.quote,shorthand_track=source.get('source_track') or ''))
             return {'id':nid}
 
 

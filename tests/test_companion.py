@@ -261,3 +261,16 @@ def test_viewing_active_native_recording_only_offers_recovery_for_its_own_expire
         assert view['duration_seconds'] == 12
         assert view['lines'] == ['正在讨论交付日期。']
         assert view['can_recover_control'] is expected
+
+def test_terminal_recordings_leave_companion_cache_but_remain_recoverable(tmp_path, monkeypatch):
+    recordings=create_app(tmp_path,start_worker=False).state.services.recordings
+    sessions=[recordings.create('audio/webm') for _ in range(3)]
+    for session,state in zip(sessions,('stopped','interrupted','failed')):
+        session['state']=state
+        recordings.write(recordings.folder(session['id'])/'session.json',session)
+    assert recordings.companion_candidates()==[]
+    def unexpected_read(rid):
+        raise AssertionError(f'terminal session polled again: {rid}')
+    monkeypatch.setattr(recordings,'read',unexpected_read)
+    assert recordings.companion_candidates()==[]
+    assert {row['id'] for row in recordings.list()}=={s['id'] for s in sessions}

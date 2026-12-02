@@ -183,16 +183,22 @@ def test_real_api_process_kill_and_restart_preserves_independent_writer(running)
     import urllib.request
     native,s,folder,p,client=running
     env=os.environ.copy();env['MEETING_DATA']=str(native.store.root)
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def get(base,path,body=None):
         request=urllib.request.Request(base+path,data=json.dumps(body).encode() if body is not None else None,headers={'Content-Type':'application/json'})
-        with urllib.request.urlopen(request,timeout=5) as response:return json.load(response)
+        with opener.open(request,timeout=5) as response:return json.load(response)
     apis=[]
     try:
         for generation in (0,1):
             with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-            api=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port',str(port)],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+            log=folder/f'api-{generation}.log'
+            with log.open('wb') as output:
+                api=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port',str(port)],env=env,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
             apis.append(api);base=f'http://127.0.0.1:{port}'
-            until(lambda:get(base,'/api/native-recordings'),seconds=10)
+            try:
+                until(lambda:get(base,'/api/native-recordings'),seconds=10)
+            except AssertionError as error:
+                raise AssertionError(log.read_text(errors='replace')[-2000:]) from error
             until(lambda:client.status()['can_claim'])
             result=get(base,'/api/native-capture/'+s['id']+'/recover-control',{'expected_generation':generation})
             assert result['ownership']['controlled_by_current_service']

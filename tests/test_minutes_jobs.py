@@ -78,6 +78,9 @@ def test_minutes_job_persists_overflow_with_original_transcript_locations(setup,
 
     def model_response(args, extra=None):
         output = {'basic_info': {'topic': '合成会'}, 'decisions': decisions, 'action_items': actions}
+        for section, limit in [('summary',20),('core_content',50),('overview',20),('open_questions',50)]:
+            output[section]=[{'content':f'{section} {i}','source_segment_ids':['s1']} for i in range(limit+2)]
+        output['open_questions'][-1]['source_segment_ids']=['s2']
         Path(args[args.index('--output') + 1]).write_text(encode(output))
 
     provider = LMStudioProvider()
@@ -101,6 +104,8 @@ def test_minutes_job_persists_overflow_with_original_transcript_locations(setup,
     assert store.one('SELECT state FROM jobs WHERE id=?', (job_id,))['state'] == 'completed'
     assert len(document['decisions']) == 50 and len(document['action_items']) == 100
     overflow = document['overflow']
+    assert overflow['omitted_counts']=={'summary':2,'core_content':2,'overview':2}
+    assert [item['source_segment_ids'] for item in overflow['open_questions']]==[['regular-source'],['decision-source']]
     assert [(item['content'], item['source_segment_ids']) for item in overflow['decisions']] == [('决定 51', ['decision-source'])]
     assert [(item['content'], item['source_segment_ids']) for item in overflow['action_items']] == [('待办 101', ['action-source'])]
     detail = client.get(f'/api/meetings/{mid}').json()

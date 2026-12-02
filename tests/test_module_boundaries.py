@@ -10,6 +10,15 @@ from app.main import create_app
 def test_http_contract_matches_pre_split_v22(tmp_path):
     app=create_app(tmp_path/'contract',start_worker=False)
     schema=app.openapi()
+    schemas=schema['components']['schemas']
+    assert set(schema['paths'].pop('/api/meetings/{mid}/analysis/{aid}/questions/{index}')) == {'post'}
+    for contract, field in [('AnalysisJobInput','decision_review'), ('InterviewPreparation','track_roles_disabled')]:
+        assert schemas[contract]['properties'].pop(field)['default'] is False
+        assert field not in schemas[contract].get('required',[])
+    for contract, choices in [('InterviewSpeakerRoles',['system','microphone']), ('MinutesTaskInput',['system','microphone','none'])]:
+        assert schemas[contract]['properties']['candidate_track']['anyOf'][0]['enum'] == choices
+        assert 'candidate_track' not in schemas[contract].get('required',[])
+    assert schemas['MinutesTaskInput']['properties']['track_revision']['anyOf'][0]['minimum']==1
     # Compact library rows and conditional detail polling are opt-in.
     library = schema['paths']['/api/meetings']['get']
     [compact] = library.pop('parameters')
@@ -105,7 +114,8 @@ def test_http_contract_matches_pre_split_v22(tmp_path):
         {'$ref':'#/components/schemas/MinutesOverflow'},{'type':'null'},
     ]
     overflow_schema=schema['components']['schemas'].pop('MinutesOverflow')
-    assert set(overflow_schema['properties'])=={'decisions','action_items'}
+    assert overflow_schema['properties'].pop('omitted_counts')['additionalProperties']['type']=='integer'
+    assert set(overflow_schema['properties'])=={'decisions','action_items','open_questions'}
     assert all(field['items']['$ref'].endswith('/AnalysisItem') for field in overflow_schema['properties'].values())
     assert schema['components']['schemas'].pop('AnalysisItem')['properties']['source_segment_ids']['minItems']==1
     evidence_schema=schema['components']['schemas']['Evidence']
@@ -117,7 +127,7 @@ def test_http_contract_matches_pre_split_v22(tmp_path):
     # Captured from the running v22 service before splitting: 116 paths, 135 operations.
     assert hashlib.sha256(payload.encode()).hexdigest()=='064f99aa11df348b95cf783850c5e4ccb8e4ec1a173fb36da51a9de6831946f2'
     operations=[(method,route.path) for route in app.routes if isinstance(route,APIRoute) for method in route.methods]
-    assert len(operations)==len(set(operations))==184
+    assert len(operations)==len(set(operations))==185
 
 
 def test_two_applications_do_not_share_recording_or_meeting_resources(tmp_path):

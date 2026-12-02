@@ -87,7 +87,11 @@ class MinutesOverflow(BaseModel):
     decisions: list[AnalysisItem] = Field(default_factory=list)
     action_items: list[AnalysisItem] = Field(default_factory=list)
 
+    open_questions: list[AnalysisItem] = Field(default_factory=list)
+    omitted_counts: dict[Literal["core_content","summary","overview"], int] = Field(default_factory=dict)
+
     def all_items(self):
+        yield from self.open_questions
         yield from self.decisions
         yield from self.action_items
 
@@ -165,8 +169,12 @@ def normalize_generated_minutes(raw_result,valid_ids,speakers):
                 unique_items.setdefault(item.model_dump_json(), item)
             distinct_items = list(unique_items.values())
             raw_result[section] = distinct_items[:limit]
-            if section in MinutesOverflow.model_fields and len(distinct_items) > limit:
-                overflow[section] = distinct_items[limit:]
+            omitted = len(distinct_items) - limit
+            if omitted > 0:
+                if section in ('decisions','action_items','open_questions'):
+                    overflow[section] = distinct_items[limit:]
+                else:
+                    overflow.setdefault('omitted_counts', {})[section] = omitted
     if overflow:
         raw_result['overflow'] = overflow
 

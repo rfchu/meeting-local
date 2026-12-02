@@ -256,7 +256,13 @@ export default function MinutesView(props: Props) {
   const overflowSections = [
     { label: "决定", items: draft?.overflow?.decisions ?? [] },
     { label: "待办", items: draft?.overflow?.action_items ?? [] },
+    { label: "待确认问题", items: draft?.overflow?.open_questions ?? [] },
   ].filter(({ items }) => items.length > 0);
+  const overflowLabels = overflowSections.map(({ label, items }) => `${items.length} 条${label}`);
+  for (const [key, label] of [["core_content","核心讨论"],["summary","总结"],["overview","概述"]] as const) {
+    const count = draft?.overflow?.omitted_counts?.[key];
+    if (count) overflowLabels.push(`${count} 条${label}`);
+  }
   const itemSources = (item: MinutesItem, required: boolean) => {
     const expandedSources = required || showCitations || props.referenceMode;
     if (!expandedSources) {
@@ -715,15 +721,11 @@ export default function MinutesView(props: Props) {
           </button>
         </div>
       )}
-      {overflowSections.length > 0 && (
+      {overflowLabels.length > 0 && (
         <div className="analysis-notice">
+          {overflowSections.length === 0 ? <p>超出正文上限，未纳入{overflowLabels.join("、")}</p> : (
           <details key={artifact?.id}>
-            <summary>
-              超出正文上限，未纳入
-              {overflowSections
-                .map(({ label, items }) => `${items.length} 条${label}`)
-                .join("、")} · 核对原文
-            </summary>
+            <summary>超出正文上限，未纳入{overflowLabels.join("、")} · 核对原文</summary>
             {overflowSections.map(({ label, items }) => (
               <section key={label}>
                 <h3>未纳入的{label}</h3>
@@ -737,7 +739,7 @@ export default function MinutesView(props: Props) {
                 </ol>
               </section>
             ))}
-          </details>
+          </details>)}
         </div>
       )}
       {!draft ? (

@@ -55,7 +55,7 @@ class RecordingStore:
                 except FileNotFoundError:
                     self._active_ids.discard(rid)
                     continue
-                if session['state'] in ('completed', 'discarded') or self.store.one(
+                if session['state'] in ('completed', 'discarded', 'stopped', 'failed', 'interrupted') or self.store.one(
                     'SELECT 1 FROM meetings WHERE id=?', (rid,)
                 ):
                     self._active_ids.discard(rid)
