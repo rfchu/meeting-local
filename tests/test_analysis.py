@@ -467,3 +467,26 @@ def test_review_can_be_empty_and_selects_closing_statement_under_budget():
     picked=select_sources(segments,MeetingAnalysis(),220)
     assert 0<len(picked)<20 and picked[-1]['id']=='s19'
     assert verify_review({'findings':[]},picked)=={'findings':[],'unverified':0}
+
+
+@pytest.mark.parametrize('kind,model,reasoning_off', [
+    ('legacy', 'qwen-fixture', True), ('local', 'Qwen-fixture', True),
+    ('local', 'other-model', False), ('cloud', 'qwen-fixture', False),
+])
+def test_map_and_reduce_pass_local_qwen_reasoning_control(tmp_path, kind, model, reasoning_off):
+    from pathlib import Path
+    from app.analysis import OpenAICompatibleProvider
+
+    provider = LMStudioProvider() if kind == 'legacy' else OpenAICompatibleProvider({
+        'provider_type': kind, 'api_key': 'fixture',
+        'base_url': 'https://example.com/v1' if kind == 'cloud' else 'http://localhost:1234/v1',
+    })
+    def run(args, env=None):
+        env = env or {}
+        assert env.get('MEETING_LMSTUDIO_REASONING_OFF') == ('1' if reasoning_off else '0')
+        if kind != 'legacy':
+            assert env['MEETING_LLM_API_KEY'] == 'fixture'
+        Path(args[-1]).write_text(MeetingAnalysis().model_dump_json())
+
+    chunk = provider.analyze_chunk(model, sample(), tmp_path/'map', run)
+    provider.reduce(model, [chunk], tmp_path/'reduce', run)

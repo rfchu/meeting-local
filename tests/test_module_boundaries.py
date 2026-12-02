@@ -11,6 +11,7 @@ def test_http_contract_matches_pre_split_v22(tmp_path):
     app=create_app(tmp_path/'contract',start_worker=False)
     schema=app.openapi()
     schemas=schema['components']['schemas']
+    assert schemas['LLMConfigInput']['properties'].pop('reasoning_mode')['anyOf'][0]['enum'] == ['off','default']
     assert set(schema['paths'].pop('/api/meetings/{mid}/analysis/{aid}/questions/{index}')) == {'post'}
     for contract, field in [('AnalysisJobInput','decision_review'), ('InterviewPreparation','track_roles_disabled')]:
         assert schemas[contract]['properties'].pop(field)['default'] is False

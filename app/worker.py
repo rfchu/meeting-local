@@ -200,7 +200,7 @@ class Worker:
         if config.get('profile_id') and not profile:raise RuntimeError('模型配置已删除')
         if profile:
             snapshot=config.get('provider',{})
-            profile.update({key:snapshot[key] for key in ('provider_type','base_url') if key in snapshot})
+            profile.update({key:snapshot[key] for key in ('provider_type','base_url','reasoning_mode') if key in snapshot})
             if profile['provider_type']=='cloud' and not config.get('cloud_confirmed'):
                 raise RuntimeError('缺少云端发送确认，请重新提交任务')
         provider=OpenAICompatibleProvider(profile) if profile else LMStudioProvider()
@@ -226,7 +226,7 @@ class Worker:
             profile=self.store.one('SELECT * FROM llm_configs WHERE id=?',(profile_id,))
             if not profile:raise RuntimeError('模型配置已删除，无法继续任务')
             snapshot=config.get('provider') or {}
-            profile.update({key:snapshot[key] for key in ('provider_type','base_url') if key in snapshot})
+            profile.update({key:snapshot[key] for key in ('provider_type','base_url','reasoning_mode') if key in snapshot})
             if profile['provider_type']=='cloud' and not config.get('cloud_confirmed'):
                 raise RuntimeError('缺少云端发送确认，请重新提交任务')
             provider=OpenAICompatibleProvider(profile)

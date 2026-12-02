@@ -1,4 +1,5 @@
 """Durable editorial handoff; consent and source versions bind before enqueue."""
+from .llm_reasoning import reasoning_mode
 from .speaker_labels import known_speakers
 from .languages import meeting_languages
 import fcntl,hashlib,json
@@ -29,6 +30,7 @@ class MinutesTaskInput(ComposeInput):
 def provider_snapshot(profile,provider,model):
     return {'id':profile['id'] if profile else None,'name':profile['name'] if profile else 'LM Studio',
             'provider_type':profile['provider_type'] if profile else 'local','base_url':provider.base_url,'model':model,
+            'reasoning_mode':reasoning_mode(profile or {}, model),
             **({'configured_model':profile['model'],**{key:profile[key] for key in ('context_window','analysis_chunk_mode','analysis_chunk_chars','max_output_tokens') if key in profile}} if profile else {})}
 
 
@@ -119,6 +121,8 @@ class MinutesJobs:
         if row['revision']!=config['revision'] or row['title']!=config['title'] or context_hash!=config['context_hash']:raise ValueError('原文或会议资料已变化，请重新核对后生成')
         profile=store.one('SELECT * FROM llm_configs WHERE id=?',(config['profile_id'],)) if config['profile_id'] else None
         if config['profile_id'] and not profile:raise ValueError('模型配置已删除，请重新选择')
+        if profile and 'reasoning_mode' in snapshot:
+            profile['reasoning_mode'] = snapshot['reasoning_mode']
         provider=OpenAICompatibleProvider(profile) if profile else self.providers.llm()
         actual=provider_snapshot(profile,provider,config['model'])
         if any(actual.get(key)!=value for key,value in snapshot.items() if key!='name'):raise ValueError('模型配置或服务地址已变化，请重新确认')

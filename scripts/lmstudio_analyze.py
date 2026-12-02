@@ -150,47 +150,49 @@ def minutes_format_example(schema):
             + json.dumps(example, ensure_ascii=False, separators=(',', ':')))
 
 
-def native_minutes_requester(request_fn=None, fallback=None):
-    """Native LM Studio can disable reasoning; unsupported servers retain compatibility."""
-    request_fn=request_fn or request_once
-    fallback=fallback or request_compatible
-    supported=True
-    def request(url,headers,payload):
-        nonlocal supported
-        if supported:
-            root=url.removesuffix('/chat/completions').removesuffix('/v1')
-            system='\n'.join(m['content'] for m in payload['messages'] if m['role']=='system')
-            input_text='\n'.join(m['content'] for m in payload['messages'] if m['role']!='system')
-            schema_spec=payload.get('response_format',{}).get('json_schema',{})
-            schema=schema_spec.get('schema')
-            if schema_spec.get('name')=='ai_meeting_minutes' and schema:
-                # The native endpoint treats the schema as prompt text. Avoid repeating all source IDs per section.
-                example=minutes_format_example(schema)
-                system+=example
-                input_text+=example
-            elif schema:system+='\n只返回满足以下结构的完整 JSON：'+json.dumps(schema,ensure_ascii=False)
-            native={'model':payload['model'],'system_prompt':system,
-                    'input':input_text,
-                    'temperature':payload.get('temperature',0),'max_output_tokens':payload.get('max_tokens',12288),
-                    'reasoning':'off','store':False,'integrations':[]}
-            try:response=request_fn(root+'/api/v1/chat',headers,native)
-            except urllib.error.HTTPError as error:
-                if error.code not in (400,404,405,422):raise
-                supported=False
-            else:
-                content='\n'.join(item.get('content','') for item in response.get('output',[]) if item.get('type')=='message')
-                return {'choices':[{'finish_reason':'stop','message':{'content':content}}]}
-        return fallback(url,headers,payload)
-    return request
+class ReasoningControlError(ValueError):
+    pass
 
 
-def complete_json(url,headers,payload,attempts=3,requester=None,*,last_requester=None):
+def request_without_reasoning(url, headers, payload, *, send=None):
+    """Use the explicit LM Studio reasoning control on every attempt."""
+    parsed = urlparse(url)
+    if parsed.hostname not in ('127.0.0.1', 'localhost', '::1') or parsed.path != '/v1/chat/completions':
+        raise ReasoningControlError('关闭思考需要本机 LM Studio 的 /v1 接口，请检查模型配置或选择「使用模型默认」。')
+    system = '\n'.join(m['content'] for m in payload['messages'] if m['role'] == 'system')
+    source = '\n'.join(m['content'] for m in payload['messages'] if m['role'] != 'system')
+    spec = payload.get('response_format', {}).get('json_schema', {})
+    schema = spec.get('schema')
+    if spec.get('name') == 'ai_meeting_minutes' and schema:
+        example = minutes_format_example(schema)
+        system += example
+        source += example
+    elif schema:
+        system += '\n只返回满足以下结构的完整 JSON：' + json.dumps(schema, ensure_ascii=False)
+    body = {'model': payload['model'], 'system_prompt': system, 'input': source,
+            'temperature': payload.get('temperature', 0), 'max_output_tokens': payload.get('max_tokens', 12288),
+            'reasoning': 'off', 'store': False, 'integrations': []}
+    try:
+        response = (send or request_once)(url.removesuffix('/v1/chat/completions') + '/api/v1/chat', headers, body)
+    except urllib.error.HTTPError as error:
+        if error.code not in (400, 404, 405, 422):
+            raise
+        raise ReasoningControlError(f'模型服务拒绝了关闭思考的请求（HTTP {error.code}）。请检查本机接口和模型，或选择「使用模型默认」。') from error
+    items = response.get('output')
+    if not isinstance(items, list):
+        raise ReasoningControlError('模型接口未返回支持关闭思考的原生响应，请检查服务或选择「使用模型默认」。')
+    content = '\n'.join(item['content'] for item in items if item.get('type') == 'message' and isinstance(item.get('content'), str))
+    if not content.strip() and any(item.get('type') == 'reasoning' for item in items):
+        raise ReasoningControlError('已请求关闭思考，但模型只返回思考过程。请检查模型服务的推理设置。')
+    return {'choices': [{'finish_reason': 'stop', 'message': {'content': content}}]}
+
+
+def complete_json(url,headers,payload,attempts=3,requester=None,*,preserve_schema=False):
     current=dict(payload);diagnostics=[]
     schema_spec=payload.get('response_format',{}).get('json_schema',{})
     schema_name=schema_spec.get('name','meeting_analysis')
     for attempt in range(attempts):
-        send = last_requester if attempt and attempt == attempts-1 and last_requester else requester
-        response=(send or request_compatible)(url,headers,current)
+        response=(requester or request_compatible)(url,headers,current)
         choice=(response.get('choices') or [{}])[0]
         candidates=message_candidates(response)
         try:return validate_shape(extract_json(response),schema_name,schema_spec.get('schema'))
@@ -200,11 +202,11 @@ def complete_json(url,headers,payload,attempts=3,requester=None,*,last_requester
                 'error':error.msg if isinstance(error,json.JSONDecodeError) else str(error)})
             if attempt+1>=attempts:break
             current=dict(current);current['temperature']=0;current['max_tokens']=int(payload.get('max_tokens',2048)) if schema_name in ('retrieval_answer','meeting_terms','meeting_overview') else min(16384,max(8192,int(current.get('max_tokens',4096))*2))
-            if schema_name!='ai_meeting_minutes':
+            if not preserve_schema and schema_name!='ai_meeting_minutes':
                 response_type=current.get('response_format',{}).get('type')
                 if response_type=='json_schema':current['response_format']={'type':'json_object'}
                 elif response_type=='json_object':current.pop('response_format',None)
-            correction='/no_think\n上一份输出未通过校验：'+diagnostics[-1]['error']+'。请重新生成完整 JSON；不要解释，不要使用 Markdown。'
+            correction='上一份输出未通过校验：'+diagnostics[-1]['error']+'。请重新生成完整 JSON；不要解释，不要使用 Markdown。'
             if schema_name=='ai_meeting_minutes':
                 correction+='\n顶层必须包含带 topic 的 basic_info 和所有要求的数组栏目。每条正文使用 content 和非空 source_segment_ids，引用只能填写文字稿中确实支持该条的 id。没有依据的条目请省略，空栏目返回 []。'
             if schema_name=='interview_minutes' and schema_spec.get('schema'):
@@ -223,11 +225,10 @@ def main():
     headers={'Content-Type':'application/json'}
     if token:headers['Authorization']='Bearer '+token
     payload=json.loads(Path(args.request).read_text())
-    requester=native_minutes_requester() if local and os.getenv('MEETING_LMSTUDIO_REASONING_OFF')=='1' else None
-    schema_name=payload.get('response_format',{}).get('json_schema',{}).get('name')
-    # Native chat controls reasoning, while the compatible endpoint accepts a decoding schema.
-    last_requester=request_compatible if requester and schema_name=='ai_meeting_minutes' else None
-    try:result=complete_json(args.base_url.rstrip('/')+'/chat/completions',headers,payload,requester=requester,last_requester=last_requester)
+    setting = os.getenv('MEETING_LMSTUDIO_REASONING_OFF')
+    off = setting == '1' if setting is not None else local and 'qwen' in payload['model'].lower()
+    try:result=complete_json(args.base_url.rstrip('/')+'/chat/completions',headers,payload,
+                             requester=request_without_reasoning if off else None,preserve_schema=off)
     except urllib.error.HTTPError as error:
         if error.code in (401,403):raise RuntimeError('模型服务 API Key 无效') from error
         raise
@@ -235,4 +236,8 @@ def main():
     temporary.write_text(json.dumps(result,ensure_ascii=False,indent=2));temporary.replace(output)
     print(json.dumps({'model':payload['model'],'sections':len(result)},ensure_ascii=False),flush=True)
 
-if __name__=='__main__':main()
+if __name__ == '__main__':
+    try:
+        main()
+    except ReasoningControlError as error:
+        raise SystemExit(str(error)) from None

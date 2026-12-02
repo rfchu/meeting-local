@@ -64,10 +64,9 @@ def test_compact_citations_map_back_and_invalid_ids_are_rejected(tmp_path):
     def run(args,extra):
         request=json.loads(Path(args[args.index('--request')+1]).read_text())
         assert len(json.dumps(request['response_format']))<30000
-        assert request['chat_template_kwargs']=={'enable_thinking':False}
+        assert extra['MEETING_LMSTUDIO_REASONING_OFF'] == '1'
         assert request['max_tokens']>=12288
         assert 'real-uuid' not in request['messages'][-1]['content']
-        assert '/no_think' in request['messages'][-1]['content']
         response={'basic_info':{'topic':'合成会议','source_segment_ids':['s1']},'core_content':[{'content':'合成内容','source_segment_ids':['s1']}],'action_items':[],'summary':[]}
         Path(args[args.index('--output')+1]).write_text(encode(response))
     output=provider.generate_ai_minutes('qwen-synthetic',segments,metadata,tmp_path/'result',run)
@@ -85,26 +84,27 @@ def test_native_minutes_disables_reasoning_without_tools_or_history(monkeypatch)
         seen.append((url,payload))
         return {'output':[{'type':'reasoning','content':'不应作为纪要'},{'type':'message','content':'{"ok":true}'}]}
     monkeypatch.setattr(script,'request_once',send)
-    response=script.native_minutes_requester()('http://127.0.0.1:1234/v1/chat/completions',{}, {'model':'synthetic','messages':[{'role':'system','content':'JSON only'},{'role':'user','content':'合成请求'}],'max_tokens':12288})
+    response=script.request_without_reasoning('http://127.0.0.1:1234/v1/chat/completions',{}, {'model':'synthetic','messages':[{'role':'system','content':'JSON only'},{'role':'user','content':'合成请求'}],'max_tokens':12288})
     assert seen[0][0]=='http://127.0.0.1:1234/api/v1/chat'
     assert seen[0][1]['reasoning']=='off' and seen[0][1]['store'] is False and seen[0][1]['integrations']==[]
     assert response['choices'][0]['message']['content']=='{"ok":true}'
 
 
-def test_unsupported_native_endpoint_falls_back_without_reprobing(monkeypatch):
+def test_unsupported_reasoning_control_stops_without_fallback(monkeypatch):
     import urllib.error
     from scripts import lmstudio_analyze as script
-    native=[];compatible=[]
-    def send(*args):native.append(True);raise urllib.error.HTTPError('http://localhost',404,'unsupported',{},None)
-    monkeypatch.setattr(script,'request_once',send)
-    monkeypatch.setattr(script,'request_compatible',lambda *args:compatible.append(True) or {'ok':True})
-    request=script.native_minutes_requester();payload={'model':'synthetic','messages':[]}
-    for _ in range(2):assert request('http://localhost/v1/chat/completions',{},payload)=={'ok':True}
-    assert len(native)==1 and len(compatible)==2
+    calls = []
+    def send(url, headers, body):
+        calls.append(url)
+        raise urllib.error.HTTPError(url, 404, 'unsupported', {}, None)
+    monkeypatch.setattr(script, 'request_once', send)
+    with pytest.raises(ValueError, match='拒绝了关闭思考'):
+        script.complete_json('http://localhost/v1/chat/completions', {}, {'model':'alias','messages':[]},
+                             requester=script.request_without_reasoning, preserve_schema=True)
+    assert calls == ['http://localhost/api/v1/chat']
 
 
-
-def test_minutes_retry_switches_to_schema_and_checks_every_section(monkeypatch, tmp_path):
+def test_minutes_every_retry_preserves_reasoning_policy_and_checks_every_section(monkeypatch, tmp_path):
     from scripts import lmstudio_analyze as script
 
     response_format = LMStudioProvider._ai_minutes_response_format({'s1'}, set())
@@ -139,16 +139,28 @@ def test_minutes_retry_switches_to_schema_and_checks_every_section(monkeypatch, 
     script.main()
 
     assert json.loads(output.read_text()) == valid
-    assert [url.rsplit('/', 1)[-1] for url, _ in requests] == ['chat', 'chat', 'completions']
-    for _, payload in requests[:2]:
+    assert [url.rsplit('/', 1)[-1] for url, _ in requests] == ['chat', 'chat', 'chat']
+    for _, payload in requests:
         assert payload['reasoning'] == 'off'
         assert '"source_segment_ids":["原文片段 id"]' in payload['input']
         assert '"enum"' not in payload['system_prompt']
-    assert requests[-1][1]['response_format'] == response_format
-    assert 'decisions[1]' in requests[-1][1]['messages'][-1]['content']
+    assert 'decisions[1]' in requests[-1][1]['input']
 
 
 def test_unknown_speakers_do_not_produce_empty_enum_in_schema():
     schema=LMStudioProvider._ai_minutes_response_format({'s1'},set())['json_schema']['schema']
     attendees=schema['properties']['basic_info']['properties']['attendees']
     assert attendees['maxItems']==0 and 'enum' not in attendees['items']
+
+
+def test_reasoning_only_response_is_terminal_and_cannot_publish_thinking(monkeypatch):
+    from scripts import lmstudio_analyze as script
+    calls = []
+    def request(url, headers, body):
+        calls.append(body['reasoning'])
+        return {'output':[{'type':'reasoning','content':'internal scratchpad'}]}
+    monkeypatch.setattr(script, 'request_once', request)
+    with pytest.raises(ValueError, match='只返回思考过程'):
+        script.complete_json('http://localhost/v1/chat/completions', {}, {'model':'alias','messages':[]},
+                             requester=script.request_without_reasoning, preserve_schema=True)
+    assert calls == ['off']

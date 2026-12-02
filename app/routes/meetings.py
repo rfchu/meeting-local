@@ -1,4 +1,5 @@
 """Meetings HTTP routes; shared services are supplied by the composition root."""
+from ..llm_reasoning import reasoning_mode
 from ..analysis_jobs import require_cloud_confirmation
 from ..chinese_record import (MeetingTranslationInput, TranslationInput, meeting_source, read_meeting_record,
                               read_japanese_draft_record, translate_japanese_draft_segment, translate_segment)
@@ -373,7 +374,8 @@ def register_routes(app,services:ApplicationServices):
                 provider=OpenAICompatibleProvider(profile);model=provider.resolve_model(body.model)
                 require_cloud_confirmation(profile,body,model)
                 provider_snapshot={'id':profile['id'],'name':profile['name'],'provider_type':profile['provider_type'],'base_url':profile['base_url'],
-                    'context_window':profile['context_window'],'analysis_chunk_mode':profile['analysis_chunk_mode']}
+                    'context_window':profile['context_window'],'analysis_chunk_mode':profile['analysis_chunk_mode'],
+                    'reasoning_mode':reasoning_mode(profile,model)}
             else:
                 provider=LMStudioProvider();model=provider.resolve_model(body.model);provider_snapshot={'name':'LM Studio','provider_type':'local','base_url':getattr(provider,'base_url','http://127.0.0.1:1234/v1')}
         except (RuntimeError,ValueError) as error:raise HTTPException(409,str(error))

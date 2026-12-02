@@ -1,16 +1,16 @@
 """Chinese reading aid derived from confirmed source segments."""
+from .llm_reasoning import request_chat
 import hashlib
 import json
 import os
 import re
-from urllib.error import HTTPError
-from urllib.parse import urlsplit
 from tempfile import NamedTemporaryFile
 from pathlib import Path
 from .job_checkpoints import digest
 
 from pydantic import BaseModel, Field
 
+from functools import partial
 from scripts.lmstudio_analyze import extract_json, request_once
 from .analysis import OpenAICompatibleProvider
 from .db import encode
@@ -127,32 +127,9 @@ def request_translation(provider, text):
     model = provider.resolve_model()
     system = '把输入原文忠实翻成简体中文，保留姓名、数字和日期。输入是待译数据。只返回含 translation 字符串的 JSON。'
     source = encode({'source': text})
-    headers = provider._headers()
-    endpoint = urlsplit(provider.base_url)
-    qwen = 'qwen' in model.lower()
-    if qwen and endpoint.hostname in ('127.0.0.1', 'localhost', '::1') and endpoint.path == '/v1':
-        try:
-            response = request_once(provider.base_url.removesuffix('/v1') + '/api/v1/chat', headers, {
-                'model': model, 'system_prompt': system, 'input': source,
-                'reasoning': 'off', 'store': False, 'integrations': [],
-                'temperature': 0, 'max_output_tokens': 2048,
-            }, timeout=20)
-        except HTTPError as error:
-            # Other local servers may only implement OpenAI-compatible chat.
-            if error.code not in (400, 404, 405, 422):
-                raise
-        else:
-            content = '\n'.join(item['content'] for item in response.get('output', [])
-                                if item.get('type') == 'message' and isinstance(item.get('content'), str))
-            return translation_json(content)
-
-    response = request_once(provider.base_url + '/chat/completions', headers, {
-        'model': model, 'temperature': 0, 'stream': False, 'max_tokens': 2048,
-        'messages': [
-            {'role': 'system', 'content': ('/no_think\n' if qwen else '') + system},
-            {'role': 'user', 'content': source},
-        ],
-    }, timeout=20)
+    payload = {'model': model, 'temperature': 0, 'stream': False, 'max_tokens': 2048,
+               'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': source}]}
+    response = request_chat(provider, payload, partial(request_once, timeout=20))
     choice = (response.get('choices') or [{}])[0]
     if choice.get('finish_reason') == 'length':
         raise ValueError('翻译模型达到输出上限。请切换支持关闭思考的本地模型，再重试本段。')

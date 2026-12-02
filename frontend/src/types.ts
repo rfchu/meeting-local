@@ -671,6 +671,7 @@ export interface EngineInfo {
   ready: boolean;
 }
 export interface LLMConfig {
+  reasoning_mode?: "off" | "default";
   id: string;
   name: string;
   provider_type: "local" | "cloud";
@@ -703,6 +704,7 @@ export interface Environment {
 }
 
 export interface LLMConfigInput {
+  reasoning_mode?: "off" | "default";
   config_id?: string | null;
   name: string;
   provider_type: "local" | "cloud";

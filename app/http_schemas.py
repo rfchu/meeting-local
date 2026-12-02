@@ -59,6 +59,7 @@ class SpeakerReviewApplyInput(BaseModel):
 
 
 class LLMConfigInput(BaseModel):
+    reasoning_mode: Literal['off','default'] | None = None
     config_id: str | None=Field(default=None,max_length=100)
     name: str=Field(min_length=1,max_length=100)
     provider_type: Literal['local','cloud']
@@ -70,6 +71,13 @@ class LLMConfigInput(BaseModel):
     api_key: str | None=Field(default=None,max_length=10000)
     is_default: bool=False
     clear_api_key: bool=False
+
+
+    @model_validator(mode='after')
+    def validate_reasoning_mode(self):
+        if self.provider_type == 'cloud' and self.reasoning_mode == 'off':
+            raise ValueError('关闭思考仅支持本机 LM Studio 接口')
+        return self
 
 
 class RenameInput(BaseModel):

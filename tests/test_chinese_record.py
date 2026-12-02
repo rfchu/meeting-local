@@ -154,13 +154,11 @@ def test_qwen_translation_disables_reasoning_and_ignores_thinking(live, monkeypa
     def compatible(endpoint, headers, payload, timeout):
         if endpoint.endswith('/api/v1/chat'):
             raise HTTPError(endpoint,404,'not supported',None,None)
-        assert payload['messages'][0]['content'].startswith('/no_think')
-        return {'choices':[{'finish_reason':'length','message':{
-            'content':'','reasoning_content':'{"translation":"不能保存的推理"}'}}]}
+        raise AssertionError('关闭思考时不应回退到兼容接口')
 
     monkeypatch.setattr('app.chinese_record.request_once', compatible)
     response = client.post(url,json=body)
-    assert response.status_code == 409 and '输出上限' in response.json()['detail']
+    assert response.status_code == 409 and '关闭思考' in response.json()['detail']
     assert len(list(store.directory(rid).glob('chinese-record/*.json'))) == 1
 
 

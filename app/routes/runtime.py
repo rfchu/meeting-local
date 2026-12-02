@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 from ..chinese_record import LiveTranslationProfileChanged, TranslationInput, live_source, translate_live_segment
+from ..llm_reasoning import reasoning_mode
 from ..resources import ResourceBusy
 from ..db import uid
 from .. import companion, workspace_readiness
@@ -15,6 +16,11 @@ from ..providers import WhisperCpp, engine_catalog, LocalDiarization, LocalPunct
 from ..analysis import OpenAICompatibleProvider, validate_llm_endpoint, public_llm_config, analysis_chunk_chars
 from ..http_schemas import LLMConfigInput
 from ..application_services import ApplicationServices
+
+def ensure_reasoning_column(db):
+    if 'reasoning_mode' not in {row['name'] for row in db.execute('PRAGMA table_info(llm_configs)')}:
+        db.execute('ALTER TABLE llm_configs ADD COLUMN reasoning_mode TEXT')
+
 
 def register_routes(app,services:ApplicationServices):
     llm_config=services.configurations.get
@@ -159,15 +165,21 @@ def register_routes(app,services:ApplicationServices):
             db.execute('BEGIN IMMEDIATE')
             make_default=body.is_default or not db.execute('SELECT 1 FROM llm_configs LIMIT 1').fetchone()
             if make_default:db.execute('UPDATE llm_configs SET is_default=0')
-            db.execute('INSERT INTO llm_configs(id,name,provider_type,base_url,model,api_key,is_default,context_window,analysis_chunk_mode,analysis_chunk_chars) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                (cid,body.name.strip(),body.provider_type,base_url,body.model.strip(),api_key,int(make_default),context_window,body.analysis_chunk_mode,body.analysis_chunk_chars))
+            ensure_reasoning_column(db)
+            db.execute('INSERT INTO llm_configs(id,name,provider_type,base_url,model,api_key,is_default,context_window,analysis_chunk_mode,analysis_chunk_chars,reasoning_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                (cid,body.name.strip(),body.provider_type,base_url,body.model.strip(),api_key,int(make_default),context_window,body.analysis_chunk_mode,body.analysis_chunk_chars,body.reasoning_mode))
         return public_llm_config(llm_config(cid))
 
 
     @app.put('/api/llm-configs/{cid}')
     def update_llm_config(cid:str,body:LLMConfigInput):
         old=llm_config(cid)
-        changed=(body.provider_type!=old['provider_type'] or body.base_url.rstrip('/')!=old['base_url'].rstrip('/') or body.model.strip()!=old['model'] or
+        mode = body.reasoning_mode if 'reasoning_mode' in body.model_fields_set else old.get('reasoning_mode')
+        if body.provider_type != 'local':
+            mode = None
+        previous_mode = reasoning_mode(old, old['model'])
+        next_mode = reasoning_mode({'provider_type':body.provider_type, 'reasoning_mode':mode}, body.model)
+        changed=(next_mode != previous_mode or body.provider_type!=old['provider_type'] or body.base_url.rstrip('/')!=old['base_url'].rstrip('/') or body.model.strip()!=old['model'] or
             body.context_window!=old['context_window'] or body.analysis_chunk_mode!=old['analysis_chunk_mode'] or body.analysis_chunk_chars!=old['analysis_chunk_chars'] or
             body.clear_api_key or bool(body.api_key and body.api_key.strip()!=old['api_key']))
         if changed:
@@ -183,8 +195,9 @@ def register_routes(app,services:ApplicationServices):
         with store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             if body.is_default:db.execute('UPDATE llm_configs SET is_default=0')
-            db.execute('UPDATE llm_configs SET name=?,provider_type=?,base_url=?,model=?,api_key=?,is_default=?,context_window=?,analysis_chunk_mode=?,analysis_chunk_chars=?,updated=CURRENT_TIMESTAMP WHERE id=?',
-                (body.name.strip(),body.provider_type,base_url,body.model.strip(),api_key,int(body.is_default or old['is_default']),body.context_window,body.analysis_chunk_mode,body.analysis_chunk_chars,cid))
+            ensure_reasoning_column(db)
+            db.execute('UPDATE llm_configs SET name=?,provider_type=?,base_url=?,model=?,api_key=?,is_default=?,context_window=?,analysis_chunk_mode=?,analysis_chunk_chars=?,reasoning_mode=?,updated=CURRENT_TIMESTAMP WHERE id=?',
+                (body.name.strip(),body.provider_type,base_url,body.model.strip(),api_key,int(body.is_default or old['is_default']),body.context_window,body.analysis_chunk_mode,body.analysis_chunk_chars,mode,cid))
         return public_llm_config(llm_config(cid))
 
 

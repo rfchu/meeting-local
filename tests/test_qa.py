@@ -168,7 +168,7 @@ def test_prompt_transport_keeps_secret_out_of_request_and_caps_retry_tokens(data
     from scripts.lmstudio_analyze import complete_json,NoRedirect
     run=prepare(data);profile=data[1].one('SELECT * FROM llm_configs WHERE id=?',(data[3],));profile['api_key']='private-token'
     def execute(args,extra):
-        assert extra=={'MEETING_LLM_API_KEY':'private-token'}
+        assert extra=={'MEETING_LLM_API_KEY':'private-token', 'MEETING_LMSTUDIO_REASONING_OFF':'0'}
         request=json.loads((tmp_path/'answer.request.json').read_text())
         assert 'private-token' not in encode(request)
         assert request['response_format']['json_schema']['name']=='retrieval_answer'

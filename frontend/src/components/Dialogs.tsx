@@ -168,6 +168,7 @@ export function ModelConfigDialog({
       provider_type: config.provider_type,
       base_url: config.base_url,
       model: config.model,
+      reasoning_mode: config.reasoning_mode,
       context_window: config.context_window,
       analysis_chunk_mode: config.analysis_chunk_mode,
       analysis_chunk_chars: config.analysis_chunk_chars,
@@ -279,6 +280,7 @@ export function ModelConfigDialog({
                   setResult("");
                   setForm((old) => ({
                     ...old,
+                    reasoning_mode: undefined,
                     provider_type: local ? "local" : "cloud",
                     api_key: "",
                     base_url: local
@@ -318,6 +320,18 @@ export function ModelConfigDialog({
                 onChange={(e) => field("model", e.target.value)}
               />
             </label>
+            {form.provider_type === "local" && (
+              <label>
+                推理模式
+                <select
+                  value={form.reasoning_mode ?? (/qwen/i.test(form.model) ? "off" : "default")}
+                  onChange={(e) => field("reasoning_mode", e.target.value as "off" | "default")}
+                >
+                  <option value="off">关闭思考</option>
+                  <option value="default">使用模型默认</option>
+                </select>
+              </label>
+            )}
             <label>
               上下文窗口（tokens）
               <input

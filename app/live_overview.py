@@ -1,4 +1,5 @@
 """Incremental, recording-bound meeting drafts. Inference never owns the ASR lock."""
+from .llm_reasoning import reasoning_env, reasoning_mode
 from .resources import optional_slot,ResourceBusy
 import hashlib,json,re,subprocess,sys,tempfile,threading,time
 from pathlib import Path
@@ -22,6 +23,7 @@ def generation_timeout(profile):
 
 def worker_failure(log):
     # Never expose prompts, server response bodies, keys, or raw tracebacks.
+    if '关闭思考' in log:return '模型未能按配置关闭思考，请检查本机服务或选择「使用模型默认」'
     if re.search(r'HTTP Error (401|403)',log):return '模型服务认证失败，请检查 API Key'
     if 'HTTP Error 404' in log:return '模型服务地址或模型不可用，请检查模型配置'
     if 'HTTP Error 400' in log or 'HTTP Error 422' in log:return '模型服务拒绝了请求，请检查模型及接口兼容性'
@@ -346,7 +348,7 @@ class LiveOverview:
             provider=OpenAICompatibleProvider(profile);model=provider.resolve_model()
             expected={key:profile[key] for key in ('id','provider_type','base_url','model')}
             if profile['provider_type']=='cloud' and (not body.confirm_cloud or body.expected_provider!=expected):raise ValueError('请核对云端地址与模型，并确认发送本场后续确认文字、会议准备及明确选入的简记')
-            config={'profile_id':profile['id'],'provider':expected,'name':profile['name'],'model':model,'engine':body.engine,'cloud_confirmed':body.confirm_cloud,'consent_scope':'live-overview-v1'}
+            config={'profile_id':profile['id'],'provider':expected,'reasoning_mode':reasoning_mode(profile,model),'name':profile['name'],'model':model,'engine':body.engine,'cloud_confirmed':body.confirm_cloud,'consent_scope':'live-overview-v1'}
             with self.store.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
                 old=db.execute('SELECT config,enabled FROM live_overview_runs WHERE recording_id=?',(rid,)).fetchone()
@@ -484,6 +486,8 @@ class LiveOverview:
         profile=self.store.one('SELECT * FROM llm_configs WHERE id=?',(config['profile_id'],))
         if not profile or any(profile[k]!=config['provider'][k] for k in ('id','provider_type','base_url','model')):raise ValueError('模型配置已变化，请重新核对后开启概览')
         if profile['provider_type']=='cloud' and not config.get('cloud_confirmed'):raise ValueError('缺少本次云端概览确认')
+        if 'reasoning_mode' in config:
+            profile['reasoning_mode'] = config['reasoning_mode']
         meta=self.meta(rid,session);meta_hash=digest(meta);snapshot=self.latest(rid)
         cursor=snapshot['cursor'] if snapshot else 0
         if cursor>len(parts) or (snapshot and digest(parts[:cursor])!=snapshot['covered_hash']):cursor=0
@@ -530,7 +534,7 @@ class LiveOverview:
         with tempfile.TemporaryDirectory(prefix='overview-',dir=self.store.root) as work:
             request=Path(work)/'request.json';output=Path(work)/'output.json';request.write_text(encode(payload))
             env=__import__('os').environ.copy();env['MEETING_LLM_API_KEY']=provider.token
-            if plan['profile']['provider_type']=='local' and 'qwen' in plan['config']['model'].lower():env['MEETING_LMSTUDIO_REASONING_OFF']='1'
+            env.update(reasoning_env(provider, plan['config']['model']))
             with (Path(work)/'worker.log').open('wb') as log:
                 process=subprocess.Popen([sys.executable,str(BASE/'scripts/lmstudio_analyze.py'),'--base-url',provider.base_url,'--request',str(request),'--output',str(output)],stdout=log,stderr=log,env=env)
                 started=time.monotonic()

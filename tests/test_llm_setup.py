@@ -70,3 +70,42 @@ def test_cloud_analysis_and_inline_minutes_require_destination_confirmation(tmp_
         assert result.is_success, result.text
         job = json.loads(store.one('SELECT config FROM jobs')['config'])
         assert job['cloud_confirmed'] and job['provider']['base_url'] == destination['base_url']
+
+
+def test_model_reasoning_mode_persists_and_old_profiles_have_defaults(tmp_path):
+    app = create_app(tmp_path, start_worker=False)
+    profile = {'name': 'Local', 'provider_type': 'local', 'base_url': 'http://localhost:1234/v1', 'model': 'Qwen-test'}
+    with TestClient(app) as client:
+        app.state.store.execute(
+            "INSERT INTO llm_configs(id,name,provider_type,base_url,model) VALUES('legacy',?,?,?,?)",
+            (profile['name'], profile['provider_type'], profile['base_url'], profile['model']))
+        assert client.get('/api/llm-configs').json()[0]['reasoning_mode'] == 'off'
+        url = '/api/llm-configs/legacy'
+        assert client.put(url, json=profile | {'reasoning_mode':'default'}).json()['reasoning_mode'] == 'default'
+        assert client.put(url, json=profile).json()['reasoning_mode'] == 'default'
+        saved = client.post('/api/llm-configs', json=profile | {'model':'custom-alias','reasoning_mode':'off'}).json()
+    with TestClient(create_app(tmp_path, start_worker=False)) as reopened:
+        profiles = {p['id']:p for p in reopened.get('/api/llm-configs').json()}
+        assert profiles['legacy']['reasoning_mode'] == 'default'
+        assert profiles[saved['id']]['reasoning_mode'] == 'off'
+
+
+def test_in_process_requests_honor_explicit_mode_for_alias_and_qwen():
+    from app.llm_reasoning import request_chat
+    calls = []
+
+    def send(url, headers, payload):
+        calls.append((url, payload))
+        if url.endswith('/api/v1/chat'):
+            return {'output':[{'type':'message','content':'ok'}]}
+        return {'choices':[{'message':{'content':'ok'}}]}
+
+    for model, mode in [('custom-alias', 'off'), ('Qwen', 'default')]:
+        provider = analysis.OpenAICompatibleProvider({
+            'provider_type':'local', 'base_url':'http://localhost:1234/v1',
+            'model':model, 'reasoning_mode':mode,
+        })
+        result = request_chat(provider, {'model':model,'messages':[]}, send)
+        assert result['choices'][0]['message']['content'] == 'ok'
+    assert calls[0][0].endswith('/api/v1/chat') and calls[0][1]['reasoning'] == 'off'
+    assert calls[1][0].endswith('/v1/chat/completions') and 'reasoning' not in calls[1][1]

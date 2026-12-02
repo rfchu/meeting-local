@@ -1,5 +1,6 @@
 """Durable ASR-to-minutes handoff, bound to the published transcript and consent."""
 import hashlib,json
+from .llm_reasoning import reasoning_mode
 from types import SimpleNamespace
 from pydantic import BaseModel,Field
 from .speaker_labels import known_speakers
@@ -36,6 +37,7 @@ def prepare(store,body):
     else:
         provider=LMStudioProvider();model=provider.resolve_model(body.model)
         snapshot={'id':None,'name':'LM Studio','provider_type':'local','base_url':provider.base_url,'model':model}
+    snapshot['reasoning_mode'] = reasoning_mode(profile or {}, model)
     if body.settings.output_language is None:body.settings.output_language='zh'
     return {'profile_id':snapshot['id'],'provider':snapshot,'model':model,'settings':body.settings.model_dump(),
             'template':template.model_dump(),'cloud_confirmed':snapshot['provider_type']=='cloud' and body.confirm_cloud}
@@ -63,6 +65,8 @@ def process(worker,job):
             if not profile:raise ValueError('纪要模型配置已删除，请重新选择模型')
             if any(profile[key]!=snapshot[key] for key in ('provider_type','base_url','model')):raise ValueError('纪要模型或服务地址已改变，请重新确认后生成')
             if profile['provider_type']=='cloud' and not config.get('cloud_confirmed'):raise ValueError('缺少云端自动纪要确认')
+            if 'reasoning_mode' in snapshot:
+                profile['reasoning_mode'] = snapshot['reasoning_mode']
             provider=OpenAICompatibleProvider(profile)
         else:
             provider=LMStudioProvider()

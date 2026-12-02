@@ -1,4 +1,5 @@
 """On-device shorthand note synthesis and temporal context alignment."""
+from .llm_reasoning import request_chat
 import asyncio
 import json
 import logging
@@ -41,8 +42,7 @@ SYNTHESIS_SCHEMA = {
     },
 }
 
-SYSTEM_INSTRUCTION = """/no_think
-你是一个端侧实时会议智能副驾驶助手（类似 Google Foresight）。
+SYSTEM_INSTRUCTION = """你是一个端侧实时会议智能副驾驶助手（类似 Google Foresight）。
 你的任务是将用户在会议进行中快速记录的碎片化关键词（速记），结合会议中对应时间区间的语音转写上下文，扩写为一条客观、清晰、结构化的会议要点。
 
 规则：
@@ -103,7 +103,7 @@ class ShorthandSynthesizer:
 
         # Provider-based execution via loopback chat completions
         import urllib.request
-        from scripts.lmstudio_analyze import NoRedirect, extract_json, native_minutes_requester
+        from scripts.lmstudio_analyze import NoRedirect, extract_json
         payload = {
             "model": self.provider.resolve_model(),
             "temperature": 0.1,
@@ -119,14 +119,6 @@ class ShorthandSynthesizer:
                 },
             },
         }
-
-        if "qwen" in payload["model"].lower():
-            payload["chat_template_kwargs"] = {"enable_thinking": False}
-
-        url = f"{self.provider.base_url.rstrip('/')}/chat/completions"
-        headers = {"Content-Type": "application/json"}
-        if getattr(self.provider, "token", None):
-            headers["Authorization"] = f"Bearer {self.provider.token}"
 
         def do_request():
             import time
@@ -144,14 +136,10 @@ class ShorthandSynthesizer:
                 with opener.open(request, timeout=remaining) as response:
                     return json.load(response)
 
-            if "qwen" in payload["model"].lower():
-                requester = native_minutes_requester(request_once, request_once)
-            else:
-                requester = request_once
             # Cancelling the asyncio waiter does not stop a blocking HTTP read.
             # Keep the lease with the request until the worker actually returns.
             with optional_slot(self.resources, "live_shorthand", "local_llm", self.owner, legacy=True):
-                response = requester(url, headers, payload)
+                response = request_chat(self.provider, payload, request_once)
                 return extract_json(response)
 
         return await asyncio.to_thread(do_request)

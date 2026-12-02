@@ -109,7 +109,7 @@ def test_cancelled_waiter_keeps_model_lease_until_http_returns(monkeypatch):
         return io.BytesIO(b'{"choices":[{"message":{"content":"{}"}}]}')
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: SimpleNamespace(open=blocked_open))
-    provider = SimpleNamespace(base_url="http://127.0.0.1:1234/v1", resolve_model=lambda: "test")
+    provider = SimpleNamespace(base_url="http://127.0.0.1:1234/v1", resolve_model=lambda: "test", _headers=lambda: {})
     scheduler = ResourceScheduler()
     synth = ShorthandSynthesizer(llm_provider=provider, resources=scheduler)
 
